@@ -379,18 +379,25 @@
                 selectedSquare = null;
                 board.position(game.fen());
                 evaluateBoard();
+
+                // 👇 修正: 勝敗判定で終了フラグが立つ前に、必ず最新の盤面を相手へ送信する
+                if (isPvP && !isGameEnded) {
+                    updateDoc(doc(db, "chatApp_chess_rooms", roomId), {
+                        fen: game.fen(),
+                        lastMoveRole: myRole,
+                        timerW,
+                        timerB
+                    });
+                }
+
                 checkStatus();
 
-                if (!isGameEnded) {
-                    if (isPvP) {
-                        updateDoc(doc(db, "chatApp_chess_rooms", roomId), { fen: game.fen(), lastMoveRole: myRole, timerW, timerB });
-                    } else {
-                        triggerCpuMove();
-                    }
+                // CPU戦かつ試合が続いていればCPUを動かす
+                if (!isPvP && !isGameEnded) {
+                    triggerCpuMove();
                 }
                 return true;
             }
-
             const config = {
                 draggable: true, position: 'start', orientation: myColor,
                 pieceTheme: 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png',
@@ -517,9 +524,9 @@
             if (unsubRoom) unsubRoom();
             if (unsubChat) unsubChat();
             
-            // 部屋を立てた側(player1)が、5秒後にデータベースからルームとチャットごと削除して完全消去する
+            // 部屋を立てた側(player1)が、15秒後にデータベースからルームとチャットごと削除して完全消去する
             if (isPvP && myRole === 'player1') {
-                setTimeout(() => deleteDoc(doc(db, "chatApp_chess_rooms", roomId)).catch(e=>{}), 5000);
+                setTimeout(() => deleteDoc(doc(db, "chatApp_chess_rooms", roomId)).catch(e=>{}), 15000);
             }
 
             const myElo = currentUserData.chessElo || 1000;
