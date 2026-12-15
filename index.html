@@ -3423,7 +3423,9 @@
 
     // 招待リンクのコピー
     window.copyChessInvite = async () => {
-        const link = `${window.location.origin}${window.location.pathname}?chessRoom=${currentChessRoomId}`;
+        // 現在開いているページのURL（?や#以降を除いた本体）を自動取得
+        const baseUrl = window.location.href.split('?')[0].split('#')[0];
+        const link = `${baseUrl}?chessRoom=${currentChessRoomId}`;
         const msg = `♟️ チェス対戦の招待！\n以下のリンクから一発で待機ルームに入れます！\n${link}\n\n手入力コード: ${currentChessRoomId}`;
         try {
             await navigator.clipboard.writeText(msg);
