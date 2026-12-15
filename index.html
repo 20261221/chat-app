@@ -36,6 +36,55 @@
                               linear-gradient(to bottom, rgba(148, 163, 184, 0.2) 1px, transparent 1px);
             background-size: 20px 20px;
         }
+        /* --- Phase 1: VIP限定アプリ全体スキン＆演出 --- */
+        .vip-name-gold {
+            background: linear-gradient(90deg, #f59e0b, #fde047, #d97706);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            font-weight: 800;
+        }
+
+        /* スキン1: 漆黒 × ロイヤルゴールド */
+        body.theme-royal-gold {
+            background: radial-gradient(circle at top, #1f190d 0%, #090806 100%) !important;
+            color: #fef3c7 !important;
+        }
+        body.theme-royal-gold .bg-white,
+        body.theme-royal-gold .bg-gray-50,
+        body.theme-royal-gold .dark\:bg-slate-800,
+        body.theme-royal-gold .dark\:bg-slate-900 {
+            background-color: #16120b !important;
+            border-color: rgba(212, 175, 55, 0.45) !important;
+            color: #fef3c7 !important;
+            box-shadow: 0 4px 20px rgba(212, 175, 55, 0.08);
+        }
+        body.theme-royal-gold input,
+        body.theme-royal-gold select {
+            background-color: #221c11 !important;
+            border-color: #b45309 !important;
+            color: #fef3c7 !important;
+        }
+        
+        /* スキン2: サイバーネオン */
+        body.theme-cyber-neon {
+            background: radial-gradient(circle at top, #0f172a 0%, #030712 100%) !important;
+            color: #e0f2fe !important;
+        }
+        body.theme-cyber-neon .bg-white,
+        body.theme-cyber-neon .bg-gray-50,
+        body.theme-cyber-neon .dark\:bg-slate-800,
+        body.theme-cyber-neon .dark\:bg-slate-900 {
+            background-color: #0b1121 !important;
+            border-color: rgba(6, 182, 212, 0.5) !important;
+            color: #e0f2fe !important;
+            box-shadow: 0 0 15px rgba(6, 182, 212, 0.12);
+        }
+        body.theme-cyber-neon input,
+        body.theme-cyber-neon select {
+            background-color: #131c33 !important;
+            border-color: #0891b2 !important;
+            color: #e0f2fe !important;
+        }
     </style>
 </head>
 <body class="bg-navy-50 text-gray-800 dark:bg-slate-900 dark:text-gray-100 transition-colors duration-300 font-sans">
@@ -229,6 +278,51 @@
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"></path></svg>
                         チャットに戦績を共有する
                     </button>
+                    <!-- Phase 1: VIP限定プロフィール -->
+                    <div id="vip-custom-panel" class="hidden mt-4 p-4 rounded-xl border-2 border-amber-400 bg-gradient-to-br from-amber-50 to-yellow-50 dark:from-slate-800 dark:to-slate-900 shadow-md">
+                        <div class="flex items-center justify-between mb-3">
+                            <div class="flex items-center gap-2">
+                                <span class="text-lg">👑</span>
+                                <h3 class="font-bold text-amber-800 dark:text-amber-300 text-sm">VIPメンバー限定カスタマイズ</h3>
+                            </div>
+                            <span id="vip-status-badge" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-500 text-white">永久VIP</span>
+                        </div>
+                    
+                        <!-- カスタム二つ名（称号） -->
+                        <div class="mb-3">
+                            <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">カスタム二つ名（最大15文字）</label>
+                            <input type="text" id="vip-title-input" maxlength="15" placeholder="例: 盤上の魔術師 / 深夜の常連" class="w-full px-3 py-1.5 text-xs rounded-lg border border-amber-300 focus:outline-none">
+                        </div>
+                    
+                        <!-- バッジ選択（王冠 / ダイヤ） -->
+                        <div class="mb-3">
+                            <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">専用バッジアイコン</label>
+                            <div class="flex gap-2">
+                                <label class="flex-1 flex items-center justify-center gap-1.5 p-2 rounded-lg border border-amber-300 cursor-pointer text-xs font-bold bg-white/70 dark:bg-slate-800">
+                                    <input type="radio" name="vip-badge" value="crown" checked>
+                                    <span>👑 王冠バッジ</span>
+                                </label>
+                                <label class="flex-1 flex items-center justify-center gap-1.5 p-2 rounded-lg border border-cyan-300 cursor-pointer text-xs font-bold bg-white/70 dark:bg-slate-800">
+                                    <input type="radio" name="vip-badge" value="diamond">
+                                    <span>💎 ダイヤバッジ</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- VIP限定アプリ全体スキン -->
+                        <div class="mb-4">
+                            <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">VIP限定アプリ全体スキン</label>
+                            <select id="vip-theme-select" onchange="previewVipTheme(this.value)" class="w-full px-3 py-1.5 text-xs rounded-lg border border-amber-300 font-bold">
+                                <option value="default">標準テーマ（ライト / ダーク）</option>
+                                <option value="royal-gold">✨ 漆黒 × ロイヤルゴールド</option>
+                                <option value="cyber-neon">💠 サイバーネオン</option>
+                            </select>
+                        </div>
+                    
+                        <button onclick="saveVipCustomization()" class="w-full py-2 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 text-white font-bold text-xs rounded-lg shadow transition">
+                            VIP設定を保存して反映する
+                        </button>
+                    </div>
                 </div>
 
                 <!-- 対人戦 (PvP) -->
@@ -1127,6 +1221,44 @@
                 // 検索拒否スイッチの初期化
                 updateSearchToggleUI(currentUserData.searchable !== false);
 
+                // 👇 ここから追加（Phase 1: VIP状態確認＆期限切れ自動解除）
+                const isCurrentlyVip = window.checkIsVip(currentUserData);
+                if (currentUserData.isVip && !isCurrentlyVip) {
+                    // お試しVIPの期限が切れていた場合、データベースと手元のデータを通常会員に戻す
+                    currentUserData.isVip = false;
+                    currentUserData.vipUntil = null;
+                    currentUserData.vipTheme = 'default';
+                    await updateDoc(userRef, {
+                        isVip: false,
+                        vipUntil: null,
+                        vipTheme: 'default'
+                    });
+                    window.applyVipTheme('default');
+                } else if (isCurrentlyVip) {
+                    // 有効なVIPならカスタマイズパネルを表示し、設定を復元
+                    document.getElementById('vip-custom-panel')?.classList.remove('hidden');
+                    document.getElementById('vip-title-input').value = currentUserData.vipTitle || '';
+                    document.getElementById('vip-theme-select').value = currentUserData.vipTheme || 'default';
+                    const badgeRadio = document.querySelector(`input[name="vip-badge"][value="${currentUserData.vipBadgeType || 'crown'}"]`);
+                    if (badgeRadio) badgeRadio.checked = true;
+
+                    // 残り期間の表示
+                    const statusBadge = document.getElementById('vip-status-badge');
+                    if (statusBadge) {
+                        if (!currentUserData.vipUntil) {
+                            statusBadge.textContent = "👑 永久VIP";
+                        } else {
+                            const remainHours = Math.max(1, Math.ceil((currentUserData.vipUntil - Date.now()) / (1000 * 60 * 60)));
+                            statusBadge.textContent = remainHours >= 24
+                                ? `⏳ お試しVIP (残り約${Math.ceil(remainHours / 24)}日)`
+                                : `⏳ お試しVIP (残り${remainHours}時間)`;
+                        }
+                    }
+                    window.applyVipTheme(currentUserData.vipTheme || 'default');
+                } else {
+                    window.applyVipTheme('default');
+                }
+                
                 UI.authScreen.classList.add('hidden');
                 UI.mainScreen.classList.remove('hidden');
                 UI.loginBtn.innerText = "ログイン";
@@ -1816,7 +1948,7 @@
                     });
                     wrapper.appendChild(rContainer);
                 }
-
+                
                 const meta = document.createElement('div');
                 meta.className = "text-[10px] text-gray-400 mt-0.5 flex items-center gap-1.5 px-1";
                 if (isMine && msg.isRead && !isGlobal) {
@@ -3582,6 +3714,69 @@
             alert("CPUの強さ設定を全ユーザーに適用・保存しました！");
         } catch(e) {
             alert("保存に失敗しました。");
+        }
+    };
+
+    // --- Phase 1: VIP判定・バッジ・スキン共通処理 ---
+
+    // ユーザーが現在有効なVIPかどうか判定する関数
+    window.checkIsVip = (userData) => {
+        if (!userData || !userData.isVip) return false;
+        // vipUntil が設定されていない（null/0）場合は「永久VIP」
+        if (!userData.vipUntil) return true;
+        // 期限付きVIPの場合は現在時刻と比較
+        return Number(userData.vipUntil) > Date.now();
+    };
+    
+    // 名前の横に表示する「王冠・ダイヤバッジ」と「カスタム二つ名」のHTMLを生成
+    window.getVipDecorationsHtml = (userData) => {
+        if (!window.checkIsVip(userData)) return '';
+    
+        const badgeType = userData.vipBadgeType || 'crown';
+        const iconSvg = badgeType === 'diamond'
+            ? `<svg class="w-4 h-4 inline-block ml-1 text-cyan-400 drop-shadow" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L2 9l10 13L22 9 12 2zm0 3.2L18.4 9 12 17.5 5.6 9 12 5.2z"/></svg>`
+            : `<svg class="w-4 h-4 inline-block ml-1 text-amber-400 drop-shadow" viewBox="0 0 24 24" fill="currentColor"><path d="M5 16L3 5l5.5 5L12 4l3.5 6L21 5l-2 11H5zm14 3c0 .6-.4 1-1 1H6c-.6 0-1-.4-1-1v-1h14v1z"/></svg>`;
+    
+        const titleHtml = userData.vipTitle
+            ? `<span class="ml-1.5 px-1.5 py-0.5 text-[10px] font-bold rounded bg-amber-500/20 text-amber-500 border border-amber-500/40">《${userData.vipTitle}》</span>`
+            : '';
+    
+        return `${iconSvg}${titleHtml}`;
+    };
+
+    // アプリ全体スキンを適用する関数
+    window.applyVipTheme = (themeName) => {
+        document.body.classList.remove('theme-royal-gold', 'theme-cyber-neon');
+        if (themeName === 'royal-gold') {
+            document.body.classList.add('theme-royal-gold');
+        } else if (themeName === 'cyber-neon') {
+            document.body.classList.add('theme-cyber-neon');
+        }
+        localStorage.setItem('vipTheme', themeName || 'default');
+    };
+
+    window.previewVipTheme = (themeName) => {
+        window.applyVipTheme(themeName);
+    };
+    
+    // VIPカスタマイズ設定の保存
+    window.saveVipCustomization = async () => {
+        const user = auth.currentUser;
+        if (!user) return;
+        const titleVal = document.getElementById('vip-title-input').value.trim().slice(0, 15);
+        const badgeVal = document.querySelector('input[name="vip-badge"]:checked')?.value || 'crown';
+        const themeVal = document.getElementById('vip-theme-select').value;
+    
+        try {
+            await updateDoc(doc(db, "chatApp_users", user.email), {
+                vipTitle: titleVal,
+                vipBadgeType: badgeVal,
+                vipTheme: themeVal
+            });
+            window.applyVipTheme(themeVal);
+            alert("VIP設定を保存しました！チャットやランキングに反映されます。");
+        } catch (e) {
+        alert("保存に失敗しました。");
         }
     };
     </script>
