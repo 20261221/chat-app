@@ -311,20 +311,28 @@
 
         function clearHighlights() { $('.square-55d63').find('.legal-move').remove(); $('.square-55d63').removeClass('highlight-selected'); }
 
-        // --- PvP用通信処理 ---
         function listenPvPRoom() {
             unsubRoom = onSnapshot(doc(db, "chatApp_chess_rooms", roomId), (snap) => {
-                if (!snap.exists()) { if (!isGameEnded) processEndGame('win', '相手が退室しました'); return; }
+                if (!snap.exists()) { if (!isGameEnded) processEndGame('win', '相手が退室しました', true); return; }
                 const data = snap.data();
-                if (data.status === 'forfeit' && data.forfeitBy !== myRole) { processEndGame('win', '相手が降参しました'); return; }
+                if (data.status === 'forfeit' && data.forfeitBy !== myRole) { processEndGame('win', '相手が降参しました', true); return; }
                 
                 // 相手が駒を動かした時の同期処理
                 if (data.fen && data.fen !== game.fen() && data.lastMoveRole !== myRole) {
                     game.load(data.fen);
                     board.position(game.fen());
-                    timerW = data.timerW; timerB = data.timerB; // サーバー基準のタイマー補正
-                    updateTimerUI(); evaluateBoard(); checkStatus();
+                    timerW = data.timerW; timerB = data.timerB;
+                    updateTimerUI(); evaluateBoard();
                 }
+
+                // 👇 追加: ルームデータに勝敗結果が書き込まれていたら確実に終了処理を行う
+                if (data.status === 'ended' && !isGameEnded) {
+                    const myResult = data.winner === 'draw' ? 'draw' : (data.winner === myRole ? 'win' : 'loss');
+                    processEndGame(myResult, data.endReason || '試合終了', true);
+                    return;
+                }
+
+                if (!isGameEnded) checkStatus();
             });
         }
 
@@ -380,24 +388,34 @@
                 board.position(game.fen());
                 evaluateBoard();
 
-                // 👇 修正: 勝敗判定で終了フラグが立つ前に、必ず最新の盤面を相手へ送信する
+                // 👇 修正: 盤面と一緒に、この手で決着がついた場合は勝敗結果もまとめて送信する
                 if (isPvP && !isGameEnded) {
-                    updateDoc(doc(db, "chatApp_chess_rooms", roomId), {
+                    const updatePayload = {
                         fen: game.fen(),
                         lastMoveRole: myRole,
                         timerW,
                         timerB
-                    });
+                    };
+                    if (game.in_checkmate()) {
+                        updatePayload.status = 'ended';
+                        updatePayload.winner = myRole;
+                        updatePayload.endReason = 'チェックメイト';
+                    } else if (game.in_draw() || game.in_stalemate() || game.in_threefold_repetition()) {
+                        updatePayload.status = 'ended';
+                        updatePayload.winner = 'draw';
+                        updatePayload.endReason = '引き分け';
+                    }
+                    updateDoc(doc(db, "chatApp_chess_rooms", roomId), updatePayload);
                 }
 
                 checkStatus();
 
-                // CPU戦かつ試合が続いていればCPUを動かす
                 if (!isPvP && !isGameEnded) {
                     triggerCpuMove();
                 }
                 return true;
             }
+            
             const config = {
                 draggable: true, position: 'start', orientation: myColor,
                 pieceTheme: 'https://chessboardjs.com/img/chesspieces/wikipedia/{piece}.png',
@@ -516,13 +534,23 @@
             }
         };
 
-        async function processEndGame(result, reason) {
+        async function processEndGame(result, reason, isFromSync = false) {
             if (isGameEnded) return;
             isGameEnded = true;
             clearInterval(timerInterval);
             if (!isPvP) stockfish.terminate();
             if (unsubRoom) unsubRoom();
             if (unsubChat) unsubChat();
+
+            // 👇 追加: 自分の画面で決着（タイムアウト等）を検知した場合、ルームデータにも結果を書き込む
+            if (isPvP && !isFromSync && reason !== '途中退室 (降参)') {
+                const winnerRole = result === 'draw' ? 'draw' : (result === 'win' ? myRole : (myRole === 'player1' ? 'player2' : 'player1'));
+                updateDoc(doc(db, "chatApp_chess_rooms", roomId), {
+                    status: 'ended',
+                    winner: winnerRole,
+                    endReason: reason
+                }).catch(e => {});
+            }
             
             // 部屋を立てた側(player1)が、15秒後にデータベースからルームとチャットごと削除して完全消去する
             if (isPvP && myRole === 'player1') {
