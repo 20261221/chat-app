@@ -1556,7 +1556,8 @@
                     unreadNum: unreadCounts.get(friendEmail) || 0,
                     lastMessageText,
                     lastMessageTimeMs,
-                    lastMessageTimeStr
+                    lastMessageTimeStr,
+                    rawUserData: friendInfo // 👈 VIP判定用に丸ごと渡す
                 });
             }
 
@@ -1570,6 +1571,10 @@
                 const avatarContent = item.photoURL ? `<img src="${item.photoURL}" class="w-full h-full object-cover rounded-full">` : `<span>${item.icon}</span>`;
                 
                 // ひとことメッセージを名前の横に、最新メッセージを2行目に
+                const isVip = window.checkIsVip(item.rawUserData);
+                const nameClass = isVip ? 'vip-name-gold' : 'dark:text-white';
+                const vipDecor = window.getVipDecorationsHtml(item.rawUserData);
+
                 const div = document.createElement('div');
                 div.className = "flex justify-between items-center bg-white dark:bg-slate-700 p-3 rounded-xl shadow-sm border dark:border-slate-600 hover:bg-blue-50 dark:hover:bg-slate-600 transition cursor-pointer";
                 div.onclick = () => openChat(item.email, item.name); // 行全体をタップ可能に
@@ -1582,7 +1587,7 @@
                         </div>
                         <div class="flex flex-col truncate flex-1 pr-2">
                             <div class="flex items-baseline gap-2 truncate">
-                                <span class="font-bold dark:text-white text-sm truncate flex-shrink-0">${item.name}</span>
+                                <span class="font-bold ${nameClass} text-sm truncate flex-shrink-0">${item.name}${vipDecor}</span>
                                 ${item.statusMsg ? `<span class="text-[10px] text-gray-500 dark:text-gray-400 truncate opacity-80">${item.statusMsg}</span>` : ''}
                             </div>
                             <span class="text-xs text-gray-600 dark:text-gray-300 truncate mt-0.5 opacity-90">${item.lastMessageText || "まだメッセージはありません"}</span>
@@ -1652,7 +1657,13 @@
     // 1対1チャットを開く
     window.openChat = (friendEmail, friendName) => {
         document.getElementById('tab-chat').classList.remove('hidden');
-        document.getElementById('chat-with-name').innerText = friendName;
+        const cached = nameCache.get(friendEmail);
+        const itemData = (cached && typeof cached === 'object') ? cached : null;
+        const isVip = window.checkIsVip(itemData);
+        const nameClass = isVip ? 'vip-name-gold' : '';
+        const vipDecor = window.getVipDecorationsHtml(itemData);
+        document.getElementById('chat-with-name').innerHTML = `<span class="${nameClass}">${friendName}</span>${vipDecor}`;
+
         currentChatId = [auth.currentUser.email, friendEmail].sort().join("_");
         cancelReply();
         loadChatMessages(friendName);
@@ -1707,9 +1718,10 @@
                             if (uSnap.exists()) {
                                 const uData = uSnap.data();
                                 nameCache.set(msg.sender, uData);
-                                globalNames[msg.sender] = { name: uData.name, icon: uData.icon || "👤", photoURL: uData.photoURL || null };
+                                // 👇 userData: uData を追加してVIP情報も保持する
+                                globalNames[msg.sender] = { name: uData.name, icon: uData.icon || "👤", photoURL: uData.photoURL || null, userData: uData };
                             } else {
-                                globalNames[msg.sender] = { name: msg.sender.split('@')[0], icon: "👤", photoURL: null };
+                                globalNames[msg.sender] = { name: msg.sender.split('@')[0], icon: "👤", photoURL: null, userData: null };
                             }
                         }
                         senderDisplayName = globalNames[msg.sender].name;
@@ -1733,7 +1745,14 @@
                     const miniAvatar = senderPhotoURL
                         ? `<img src="${senderPhotoURL}" class="w-4 h-4 rounded-full object-cover">`
                         : `<span>${senderIcon}</span>`;
-                    nameLabel.innerHTML = `${miniAvatar}<span>${senderDisplayName}</span>`;
+
+                    // 👇 VIP判定とバッジ・二つ名の生成を追加
+                    const itemData = globalNames[msg.sender]?.userData || msg;
+                    const isVip = window.checkIsVip(itemData);
+                    const nameClass = isVip ? 'vip-name-gold' : '';
+                    const vipDecor = window.getVipDecorationsHtml(itemData);
+
+                    nameLabel.innerHTML = `${miniAvatar}<span class="${nameClass}">${senderDisplayName}</span>${vipDecor}`;
                     wrapper.appendChild(nameLabel);
                 }
 
@@ -2135,19 +2154,40 @@
             snapshot.forEach(docSnap => {
                 const u = docSnap.data();
                 if (u.email === ADMIN_EMAIL) return;
+
+                // 👇 追加: VIP状態の判定とラベル生成
+                const userIsVip = window.checkIsVip(u);
+                let vipStatusText = '<span class="text-gray-400 text-[10px]">一般</span>';
+                if (userIsVip) {
+                    vipStatusText = !u.vipUntil
+                        ? '<span class="text-amber-500 font-bold text-[10px]">👑 永久VIP</span>'
+                        : `<span class="text-amber-500 font-bold text-[10px]">⏳ 期限付(${new Date(u.vipUntil).toLocaleDateString()}まで)</span>`;
+                }
+
+                // 👇 追加: VIP操作ボタン群
+                const vipControlHtml = `
+                    <div class="flex flex-wrap gap-1 pt-1.5 border-t border-gray-200 dark:border-slate-700">
+                        <button onclick="setUserVip('${u.email}', 'permanent')" class="px-2 py-0.5 text-[10px] font-bold rounded bg-amber-500 hover:bg-amber-600 text-white">👑 永久VIP</button>
+                        <button onclick="setUserVip('${u.email}', '3days')" class="px-2 py-0.5 text-[10px] font-bold rounded bg-yellow-500 hover:bg-yellow-600 text-white">3日パス</button>
+                        <button onclick="setUserVip('${u.email}', '7days')" class="px-2 py-0.5 text-[10px] font-bold rounded bg-orange-500 hover:bg-orange-600 text-white">1週間パス</button>
+                        ${userIsVip ? `<button onclick="setUserVip('${u.email}', 'revoke')" class="px-2 py-0.5 text-[10px] font-bold rounded bg-gray-500 hover:bg-gray-600 text-white">VIP解除</button>` : ''}
+                    </div>
+                `;
+
                 const div = document.createElement('div');
                 div.className = "flex flex-col bg-gray-50 dark:bg-slate-800 p-2 rounded border dark:border-slate-600 mb-2 gap-2";
                 div.innerHTML = `
                     <div class="flex justify-between items-center">
                         <div>
-                            <p class="font-bold dark:text-white">${u.name} <span class="text-[10px] text-gray-500 font-normal">(${u.email})</span></p>
+                            <p class="font-bold dark:text-white">${u.name} ${vipStatusText} <span class="text-[10px] text-gray-500 font-normal">(${u.email})</span></p>
                             <p class="text-[10px] text-gray-500">♟️ チェス: Lv.${u.chessLv || 1} / Elo: ${u.chessElo || 1000}</p>
                         </div>
                         <div class="flex gap-1 flex-col items-end">
                             <button class="px-3 py-1 rounded text-white text-[10px] font-bold w-20 ${u.isFrozen ? 'bg-gray-500' : 'bg-red-500'}" onclick="toggleFreeze('${u.email}', ${u.isFrozen})">${u.isFrozen ? '凍結解除' : '凍結する'}</button>
                             <button class="px-3 py-1 rounded text-white text-[10px] font-bold w-20 ${u.isChessBanned ? 'bg-gray-500' : 'bg-orange-500'}" onclick="toggleChessBan('${u.email}', ${u.isChessBanned})">${u.isChessBanned ? 'チェス許可' : 'チェスBAN'}</button>
                         </div>
-                    </div>`;
+                    </div>
+                    ${vipControlHtml}`;
                 list.appendChild(div);
             });
         });
@@ -2357,7 +2397,12 @@
         const avatarHTML = currentUserData.photoURL
             ? `<img src="${currentUserData.photoURL}" class="w-6 h-6 rounded-full object-cover inline-block border border-white/40">`
             : `<span>${currentUserData.icon || '😊'}</span>`;
-        headerEl.innerHTML = `<div class="inline-flex items-center justify-center gap-1.5">${avatarHTML}<span>${currentUserData.name}</span></div>`;
+
+        const isVip = window.checkIsVip(currentUserData);
+        const nameClass = isVip ? 'vip-name-gold' : '';
+        const vipDecor = window.getVipDecorationsHtml(currentUserData);
+
+        headerEl.innerHTML = `<div class="inline-flex items-center justify-center gap-1.5">${avatarHTML}<span class="${nameClass}">${currentUserData.name}</span>${vipDecor}</div>`;
     };
 
     // 画像ファイルを解除して絵文字に戻す
@@ -2769,6 +2814,10 @@
                 isPinned: false,
                 reactions: {},
                 bubbleColor: myBubbleColor
+                isVip: currentUserData?.isVip || false,
+                vipUntil: currentUserData?.vipUntil || null,
+                vipBadgeType: currentUserData?.vipBadgeType || 'crown',
+                vipTitle: currentUserData?.vipTitle || ''
             };
             if (replyingTo) msgData.replyTo = replyingTo;
             if (imageUrl) msgData.imageUrl = imageUrl;
@@ -3536,7 +3585,10 @@
             snap.forEach(docSnap => {
                 const u = docSnap.data();
                 if(u.weeklyExp > 0) {
-                    list.innerHTML += `<div class="flex justify-between items-center text-xs p-2 ${u.email===auth.currentUser.email ? 'bg-indigo-50 dark:bg-indigo-900/30 rounded-lg font-bold border border-indigo-100 dark:border-indigo-800' : 'border-b border-gray-100 dark:border-slate-700'}"><span class="text-gray-700 dark:text-gray-300"><span class="w-4 inline-block font-bold text-indigo-400">${rank}.</span> ${u.name}</span><span class="text-teal-600 font-extrabold">${u.weeklyExp} EXP</span></div>`;
+                    const isVip = window.checkIsVip(u);
+                    const nameClass = isVip ? 'vip-name-gold' : '';
+                    const vipDecor = window.getVipDecorationsHtml(u);
+                    list.innerHTML += `<div class="flex justify-between items-center text-xs p-2 ${u.email===auth.currentUser.email ? 'bg-indigo-50 dark:bg-indigo-900/30 rounded-lg font-bold border border-indigo-100 dark:border-indigo-800' : 'border-b border-gray-100 dark:border-slate-700'}"><span class="text-gray-700 dark:text-gray-300"><span class="w-4 inline-block font-bold text-indigo-400">${rank}.</span> <span class="${nameClass}">${u.name}</span>${vipDecor}</span><span class="text-teal-600 font-extrabold">${u.weeklyExp} EXP</span></div>`;
                     rank++;
                 }
             });
@@ -3773,10 +3825,42 @@
                 vipBadgeType: badgeVal,
                 vipTheme: themeVal
             });
+            if (currentUserData) {
+                currentUserData.vipTitle = titleVal;
+                currentUserData.vipBadgeType = badgeVal;
+                currentUserData.vipTheme = themeVal;
+                updateHeaderProfileUI();
+            }
             window.applyVipTheme(themeVal);
             alert("VIP設定を保存しました！チャットやランキングに反映されます。");
         } catch (e) {
         alert("保存に失敗しました。");
+        }
+    };
+
+    window.setUserVip = async (targetEmail, mode) => {
+        let payload = {};
+        let msg = "";
+
+        if (mode === 'permanent') {
+            payload = { isVip: true, vipUntil: null };
+            msg = `${targetEmail} に「永久VIP」を付与しました！`;
+        } else if (mode === '3days') {
+            payload = { isVip: true, vipUntil: Date.now() + (3 * 24 * 60 * 60 * 1000) };
+            msg = `${targetEmail} に「3日間お試しVIP」を付与しました！`;
+        } else if (mode === '7days') {
+            payload = { isVip: true, vipUntil: Date.now() + (7 * 24 * 60 * 60 * 1000) };
+            msg = `${targetEmail} に「1週間お試しVIP」を付与しました！`;
+        } else if (mode === 'revoke') {
+            payload = { isVip: false, vipUntil: null, vipTheme: 'default' };
+            msg = `${targetEmail} のVIP権限を解除しました。`;
+        }
+
+        try {
+            await updateDoc(doc(db, "chatApp_users", targetEmail), payload);
+            alert(msg);
+        } catch (e) {
+            alert("VIP設定の更新に失敗しました。");
         }
     };
     </script>
