@@ -148,12 +148,14 @@
         
         <!-- ナビゲーションバー (上に固定) -->
         <header class="bg-navy-700 text-white rounded-b-3xl shadow-lg pt-4 pb-2 px-2 z-10">
-            <div class="text-center mb-3 text-sm font-medium tracking-wider opacity-80" id="user-display-name"></div>
-            <!-- 👇 自分の名前のすぐ横に追加 -->
-            <button onclick="openVipInfoModal()" class="ml-2 px-2.5 py-1 bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-500 hover:to-yellow-600 text-amber-950 font-extrabold text-[11px] rounded-full shadow-sm flex items-center gap-1 transition transform hover:scale-105 cursor-pointer">
-                <span>👑</span>
-                <span>VIP特典</span>
-            </button>
+            <div class="flex items-center">
+                <div class="text-center mb-3 text-sm font-medium tracking-wider opacity-80" id="user-display-name"></div>
+                <!-- 👇 自分の名前のすぐ横に追加 -->
+                <button onclick="openVipInfoModal()" class="ml-2 px-2.5 py-1 bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-500 hover:to-yellow-600 text-amber-950 font-extrabold text-[11px] rounded-full shadow-sm flex items-center gap-1 transition transform hover:scale-105 cursor-pointer">
+                    <span>👑</span>
+                    <span>VIP特典</span>
+                </button>
+            </div>
             <nav class="flex justify-around items-center">
                 <button onclick="switchTab('friends')" class="nav-btn relative flex flex-col items-center p-2 rounded-xl hover:bg-navy-600 transition flex-1">
                     <span id="total-unread-badge" class="hidden absolute top-1 right-1/4 bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full shadow">0</span>
