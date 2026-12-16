@@ -12,10 +12,13 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.css">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     
     <link rel="icon" href="favicon.png" type="image/png">
     <style>
         body { background-color: #eff6ff; }
+        /* VIP限定ヒントのハイライト */
+        .highlight-hint { box-shadow: inset 0 0 0 4px rgba(16, 185, 129, 0.9) !important; background-color: rgba(16, 185, 129, 0.3) !important; }
         /* チェス盤の色 */
         .white-1e1d7 { background-color: #f8fafc; }
         .black-3c85d { background-color: #93c5fd; }
@@ -99,6 +102,21 @@
 
             <div id="board" class="w-full max-w-[400px] shadow-2xl rounded overflow-hidden border-4 border-gray-800"></div>
 
+            <!-- 👇 VIP専用機能パネル -->
+            <div id="vip-assist-panel" class="hidden w-full max-w-[400px] mt-3 bg-indigo-50 border border-indigo-200 rounded-xl p-3 shadow-inner">
+                <div class="flex justify-between items-center mb-2">
+                    <span class="text-xs font-bold text-indigo-800">👑 VIP AIアシスト</span>
+                    <div class="flex gap-2">
+                        <button id="btn-undo" onclick="undoMove()" class="text-xs bg-white border border-gray-300 px-2 py-1 rounded shadow-sm font-bold text-gray-700 hover:bg-gray-100 transition">↩️ 待った</button>
+                        <button id="btn-hint" onclick="showHint()" class="text-xs bg-yellow-400 border border-yellow-500 px-2 py-1 rounded shadow-sm font-bold text-yellow-900 hover:bg-yellow-300 transition">💡 ヒント(残<span id="hint-count">3</span>回)</button>
+                    </div>
+                </div>
+                <!-- 評価値推移グラフ -->
+                <div class="w-full h-16 relative">
+                    <canvas id="eval-chart"></canvas>
+                </div>
+            </div>
+
             <div class="w-full max-w-[400px] flex justify-between items-start mt-2 px-1">
                 <div class="flex items-center gap-2">
                     <span class="text-2xl">👤</span>
@@ -146,6 +164,8 @@
                 <div id="vip-bonus-msg" class="hidden bg-gradient-to-r from-amber-100 to-yellow-100 text-amber-800 text-xs py-1.5 px-2 rounded-lg font-bold mt-2 shadow-sm border border-amber-300">👑 VIPボーナス 2.0x 適用！</div>
                 <div id="level-up-msg" class="hidden bg-yellow-100 text-yellow-800 text-xs py-1 px-2 rounded font-bold animate-bounce mt-2">🎉 レベルアップ！</div>
             </div>
+            <!-- 👇 VIP専用レビュー画面へのボタン -->
+            <button id="btn-review" onclick="goToReview()" class="hidden w-full mb-2 py-3 bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-bold rounded-xl shadow-lg hover:opacity-90 transition">🔍 AI棋譜レビューへ進む</button>
             <button onclick="returnToIndex()" class="w-full py-3 bg-[#1d4ed8] text-white font-bold rounded-xl shadow-lg hover:bg-opacity-90 transition">チャットへ戻る</button>
         </div>
     </div>
@@ -176,6 +196,13 @@
         let isPvP = false; let roomId = null; let myRole = null;
         let opponentData = null; let unsubRoom = null; let unsubChat = null;
 
+        // --- Phase 4: VIP用AIアシスト変数 ---
+        let isMyVip = false;
+        let hintCount = 3;
+        let evalHistory = [0];
+        let evalChart = null;
+        let isWaitingForHint = false;
+
         const urlParams = new URLSearchParams(window.location.search);
         roomId = urlParams.get('room');
         myRole = urlParams.get('role'); // 'player1'(白) or 'player2'(黒)
@@ -198,18 +225,96 @@
         stockfish.onmessage = function(event) {
             if (isPvP || isGameEnded) return;
             const line = event.data;
+            
+            // 評価値の抽出とグラフ反映 (VIP用)
+            if (isMyVip && line.includes('info depth') && line.includes('score cp')) {
+                const match = line.match(/score cp (-?\d+)/);
+                if (match) {
+                    let score = parseInt(match[1]) / 100;
+                    if (game.turn() === 'b') score = -score; // 白視点に補正
+                    updateEvalChart(score);
+                }
+            }
+            if (isMyVip && line.includes('info depth') && line.includes('score mate')) {
+                const match = line.match(/score mate (-?\d+)/);
+                if (match) {
+                    let mate = parseInt(match[1]);
+                    let score = mate > 0 ? 10 : -10;
+                    if (game.turn() === 'b') score = -score;
+                    updateEvalChart(score);
+                }
+            }
+
             if (line.startsWith('bestmove')) {
                 const match = line.match(/^bestmove ([a-h][1-8])([a-h][1-8])([qrbn])?/);
                 if (match) {
-                    game.move({ from: match[1], to: match[2], promotion: match[3] || 'q' });
-                    board.position(game.fen());
-                    clearHighlights(); evaluateBoard();
-                    addLog(`CPUが ${match[1]} から ${match[2]} に動かしました。`);
-                    checkStatus();
+                    if (isWaitingForHint) {
+                        isWaitingForHint = false;
+                        $('.square-' + match[1]).addClass('highlight-hint');
+                        $('.square-' + match[2]).addClass('highlight-hint');
+                        addLog(`💡 ヒント: ${match[1]} から ${match[2]} がAIの推奨です。`);
+                    } else {
+                        game.move({ from: match[1], to: match[2], promotion: match[3] || 'q' });
+                        board.position(game.fen());
+                        clearHighlights(); evaluateBoard();
+                        addLog(`CPUが ${match[1]} から ${match[2]} に動かしました。`);
+                        checkStatus();
+                    }
                 }
             }
         };
 
+        // --- VIPアシスト関数 ---
+        window.undoMove = () => {
+            if (isPvP) return alert("対人戦では待ったは使えません。");
+            if (game.history().length < 2) return;
+            game.undo(); game.undo();
+            board.position(game.fen());
+            clearHighlights(); evaluateBoard();
+            evalHistory.pop(); evalHistory.pop();
+            updateEvalChart(evalHistory[evalHistory.length-1] || 0, true);
+            addLog("↩️ 1ターン巻き戻しました。");
+        };
+
+        window.showHint = () => {
+            if (isPvP) return alert("対人戦では使えません。");
+            if (hintCount <= 0) return alert("ヒントの残り回数がありません。");
+            hintCount--;
+            document.getElementById('hint-count').textContent = hintCount;
+            clearHighlights();
+            isWaitingForHint = true;
+            stockfish.postMessage(`position fen ${game.fen()}`);
+            stockfish.postMessage(`go depth 12`);
+        };
+
+        function initEvalChart() {
+            if (!isMyVip) return;
+            const ctx = document.getElementById('eval-chart').getContext('2d');
+            evalChart = new Chart(ctx, {
+                type: 'line',
+                data: { labels: ['Start'], datasets: [{ data: [0], borderColor: '#4f46e5', backgroundColor: 'rgba(79, 70, 229, 0.1)', borderWidth: 2, pointRadius: 0, fill: true, tension: 0.2 }] },
+                options: { responsive: true, maintainAspectRatio: false, scales: { x: { display: false }, y: { min: -10, max: 10, display: false } }, plugins: { legend: { display: false }, tooltip: { enabled: false } }, animation: { duration: 300 } }
+            });
+        }
+
+        function updateEvalChart(score, isUndo = false) {
+            if (!evalChart) return;
+            const evalEl = document.getElementById('eval-score');
+            if (score > 0) {
+                evalEl.innerHTML = `<span class="text-green-600 font-extrabold text-xl">▲ +${score.toFixed(1)}</span>`;
+                evalEl.className = "bg-green-50 px-6 py-1.5 rounded-full border-2 border-green-400 shadow inline-block min-w-[120px] text-center"; 
+            } else if (score < 0) {
+                evalEl.innerHTML = `<span class="text-red-600 font-extrabold text-xl">▼ ${Math.abs(score).toFixed(1)}</span>`;
+                evalEl.className = "bg-red-50 px-6 py-1.5 rounded-full border-2 border-red-400 shadow inline-block min-w-[120px] text-center"; 
+            } else {
+                evalEl.innerHTML = `<span class="text-gray-500 font-bold text-xl">- 0.0</span>`;
+                evalEl.className = "bg-gray-100 px-6 py-1.5 rounded-full border border-gray-300 shadow-inner inline-block min-w-[120px] text-center"; 
+            }
+            if (!isUndo) { evalHistory.push(score); evalChart.data.labels.push(''); }
+            evalChart.data.datasets[0].data = evalHistory;
+            evalChart.update();
+        }
+        
         // 👇 追加: スキルに応じて「うっかりミス」と「Stockfish」を使い分ける関数
         function triggerCpuMove() {
             if (isPvP || isGameEnded) return;
@@ -277,6 +382,12 @@
                 // チェス盤スキン反映
                 if (currentUserData.vipChessTheme && currentUserData.vipChessTheme !== 'default') {
                     document.body.classList.add(`chess-theme-${currentUserData.vipChessTheme}`);
+                }
+                
+                // VIP用パネル表示
+                if (!isPvP) {
+                    document.getElementById('vip-assist-panel').classList.remove('hidden');
+                    initEvalChart();
                 }
             }
 
@@ -659,9 +770,33 @@
             if (isMyVip) document.getElementById('vip-bonus-msg').classList.remove('hidden');
             if (isLevelUp) document.getElementById('level-up-msg').classList.remove('hidden');
 
+            // VIP用レビューデータ保存とボタン表示
+            if (isMyVip) {
+                const reviewData = { pgn: game.pgn(), evalHistory: evalHistory, result: result };
+                localStorage.setItem('chess_review_data', JSON.stringify(reviewData));
+                document.getElementById('btn-review').classList.remove('hidden');
+            }
+
+            // 対局履歴をFirestoreに保存 (戦績分析レポート用)
+            if (auth.currentUser) {
+                try {
+                    addDoc(collection(db, "chatApp_chess_games"), {
+                        playerEmail: auth.currentUser.email,
+                        result: result,
+                        reason: reason,
+                        isPvP: isPvP,
+                        color: (isPvP && myRole === 'player2') ? 'black' : 'white',
+                        turns: game.history().length,
+                        timestamp: serverTimestamp(),
+                        timeOfDay: new Date().getHours()
+                    });
+                } catch(e) {}
+            }
+
             modal.classList.remove('hidden');
             setTimeout(() => { document.getElementById('result-box').classList.remove('scale-95'); document.getElementById('result-box').classList.add('scale-100'); }, 50);
         }
+        window.goToReview = () => window.location.href = 'review.html';
         window.returnToIndex = () => window.location.href = 'index.html';
     </script>
 </body>
