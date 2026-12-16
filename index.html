@@ -7,6 +7,8 @@
     <link rel="icon" href="favicon.jpg" type="image/jpg">
     <!-- Tailwind CSS の読み込み -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <!-- グラフ描画用 Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script>
         tailwind.config = {
             darkMode: 'class',
@@ -354,6 +356,38 @@
                         <button onclick="saveVipCustomization()" class="w-full py-2 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 text-white font-bold text-xs rounded-lg shadow transition">
                             VIP設定を保存して反映する
                         </button>
+                    </div>
+
+                    <!-- 👇 追加: VIP専用「詳細戦績分析レポート」 -->
+                    <div id="vip-analytics-panel" class="hidden mt-4 p-4 rounded-xl border-2 border-indigo-400 bg-gradient-to-br from-indigo-50 to-blue-50 dark:from-slate-800 dark:to-slate-900 shadow-md">
+                        <div class="flex items-center justify-between mb-3">
+                            <div class="flex items-center gap-2">
+                                <span class="text-lg">📊</span>
+                                <h3 class="font-bold text-indigo-800 dark:text-indigo-300 text-sm">詳細戦績分析レポート</h3>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3 mb-3 text-center">
+                            <div class="bg-white dark:bg-slate-800 p-2 rounded-lg border border-indigo-200 dark:border-slate-600 shadow-sm">
+                                <p class="text-[10px] text-gray-500 font-bold">白番 勝率</p>
+                                <p id="ana-white-winrate" class="text-lg font-bold text-indigo-700 dark:text-indigo-400">-%</p>
+                            </div>
+                            <div class="bg-white dark:bg-slate-800 p-2 rounded-lg border border-indigo-200 dark:border-slate-600 shadow-sm">
+                                <p class="text-[10px] text-gray-500 font-bold">黒番 勝率</p>
+                                <p id="ana-black-winrate" class="text-lg font-bold text-indigo-700 dark:text-indigo-400">-%</p>
+                            </div>
+                            <div class="bg-white dark:bg-slate-800 p-2 rounded-lg border border-indigo-200 dark:border-slate-600 shadow-sm">
+                                <p class="text-[10px] text-gray-500 font-bold">平均手数</p>
+                                <p id="ana-avg-turns" class="text-lg font-bold text-gray-700 dark:text-gray-200">-手</p>
+                            </div>
+                            <div class="bg-white dark:bg-slate-800 p-2 rounded-lg border border-indigo-200 dark:border-slate-600 shadow-sm">
+                                <p class="text-[10px] text-gray-500 font-bold">最多決着理由</p>
+                                <p id="ana-top-reason" class="text-sm font-bold text-gray-700 dark:text-gray-200 mt-1">-</p>
+                            </div>
+                        </div>
+                        <div class="w-full h-32 bg-white dark:bg-slate-800 rounded-lg border border-indigo-200 dark:border-slate-600 p-2 shadow-inner">
+                            <canvas id="ana-time-chart"></canvas>
+                        </div>
+                        <p class="text-[10px] text-gray-500 text-center mt-2 font-bold">※時間帯ごとの勝率傾向（直近50戦）</p>
                     </div>
                 </div>
 
@@ -3739,7 +3773,63 @@
         } else {
             document.getElementById('chess-banned-overlay').classList.add('hidden');
         }
+        
+        // VIPの場合、レポートパネルを表示してデータ集計
+        if (window.checkIsVip(currentUserData)) {
+            document.getElementById('vip-analytics-panel').classList.remove('hidden');
+            loadChessAnalytics();
+        }
     };
+
+    let anaTimeChart = null;
+    async function loadChessAnalytics() {
+        if (!auth.currentUser) return;
+        const q = query(collection(db, "chatApp_chess_games"), where("playerEmail", "==", auth.currentUser.email), orderBy("timestamp", "desc"), limit(50));
+        try {
+            const snap = await getDocs(q);
+            if (snap.empty) return;
+            
+            let wWins = 0, wTotal = 0, bWins = 0, bTotal = 0, totalTurns = 0;
+            const reasonCounts = {};
+            const timeData = { total: new Array(24).fill(0), wins: new Array(24).fill(0) };
+
+            snap.forEach(d => {
+                const g = d.data();
+                if (g.color === 'white') { wTotal++; if(g.result==='win') wWins++; }
+                else { bTotal++; if(g.result==='win') bWins++; }
+                totalTurns += (g.turns || 0);
+                if (g.reason) reasonCounts[g.reason] = (reasonCounts[g.reason] || 0) + 1;
+                if (g.timeOfDay !== undefined) {
+                    timeData.total[g.timeOfDay]++;
+                    if (g.result === 'win') timeData.wins[g.timeOfDay]++;
+                }
+            });
+
+            document.getElementById('ana-white-winrate').textContent = wTotal > 0 ? Math.round((wWins/wTotal)*100)+'%' : '-';
+            document.getElementById('ana-black-winrate').textContent = bTotal > 0 ? Math.round((bWins/bTotal)*100)+'%' : '-';
+            document.getElementById('ana-avg-turns').textContent = Math.round(totalTurns / snap.size) + '手';
+
+            let topR = '-', maxR = 0;
+            for (let r in reasonCounts) { if (reasonCounts[r] > maxR) { maxR = reasonCounts[r]; topR = r; } }
+            document.getElementById('ana-top-reason').textContent = topR;
+
+            const labels = ['深夜(0-5)', '朝(6-11)', '昼(12-17)', '夜(18-23)'];
+            const wRates = [0,0,0,0];
+            const zones = [{s:0,e:5}, {s:6,e:11}, {s:12,e:17}, {s:18,e:23}];
+            zones.forEach((z, i) => {
+                let t = 0, w = 0;
+                for(let h=z.s; h<=z.e; h++) { t += timeData.total[h]; w += timeData.wins[h]; }
+                wRates[i] = t > 0 ? Math.round((w/t)*100) : 0;
+            });
+
+            const ctx = document.getElementById('ana-time-chart').getContext('2d');
+            if (anaTimeChart) anaTimeChart.destroy();
+            anaTimeChart = new Chart(ctx, {
+                type: 'bar', data: { labels: labels, datasets: [{ label: '勝率(%)', data: wRates, backgroundColor: 'rgba(99, 102, 241, 0.7)', borderRadius: 4 }] },
+                options: { responsive: true, maintainAspectRatio: false, scales: { y: { min: 0, max: 100 } }, plugins: { legend: { display: false } } }
+            });
+        } catch(e) { console.error("分析データ取得エラー:", e); }
+    }
 
     window.startChessCPU = (difficulty) => {
         if (currentUserData.isChessBanned) return alert("利用が制限されています");
