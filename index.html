@@ -701,7 +701,6 @@
                 </div>
                 <img id="image-viewer-img" src="" class="max-w-full max-h-[90vh] object-contain rounded shadow-2xl cursor-default" onclick="event.stopPropagation()">
             </div>
-            </div>
 
             <!-- プロフィールタブ -->
             <div id="tab-profile" class="hidden space-y-4">
@@ -1084,11 +1083,37 @@
     }
     
     window.switchTab = (tabId) => {
-        UI.tabs.forEach(t => document.getElementById(`tab-${t}`).classList.add('hidden'));
-        document.getElementById(`tab-${tabId}`).classList.remove('hidden');
-        document.getElementById('tab-chat').classList.add('hidden'); // チャット画面を隠す
+        // すべてのタブとチャット画面を確実に非表示にする
+        ['friends', 'profile', 'settings', 'admin', 'calendar', 'chess', 'chat'].forEach(t => {
+            const el = document.getElementById(`tab-${t}`);
+            if (el) el.classList.add('hidden');
+        });
+        // 開いているモーダルやサブパネルもすべて閉じる
+        ['event-modal', 'media-gallery-panel', 'poll-modal', 'vip-stamp-panel', 'chat-search-bar'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.classList.add('hidden');
+        });
+
+        if (typeof sendTypingStatus === 'function') sendTypingStatus(false);
         currentChatId = null;
-        if(unsubChat) unsubChat();
+        if (unsubChat) { unsubChat(); unsubChat = null; }
+        cancelReply();
+        if (typeof cancelImage === 'function') cancelImage();
+
+        // 選択されたタブを表示
+        const targetTab = document.getElementById(`tab-${tabId}`);
+        if (targetTab) targetTab.classList.remove('hidden');
+
+        // タブごとの初期化処理
+        if (tabId === 'calendar') {
+            startListeningCalendar();
+            renderCalendar();
+            renderDailyEvents(selectedDateStr);
+        } else if (tabId === 'chess') {
+            if (typeof window.updateChessUI === 'function') window.updateChessUI();
+        } else if (tabId === 'admin') {
+            if (typeof window.loadCpuSettingsUI === 'function') window.loadCpuSettingsUI();
+        }
     };
 
     window.closeChat = () => {
@@ -1361,19 +1386,26 @@
                     UI.adminNavBtn.classList.remove('hidden');
                     UI.adminNavBtn.classList.add('flex');
                     loadAdminData();
-
-                        // VIPおよび管理者のみメニューとチャットオプションを表示
-                    if (window.checkIsVip(currentUserData) || user.email === ADMIN_EMAIL) {
-                        document.getElementById('vip-lounge-nav-btn').classList.remove('hidden');
-                        document.getElementById('vip-lounge-nav-btn').classList.add('flex');
-                        document.getElementById('golden-toggle-wrap').classList.remove('hidden');
-                        document.getElementById('open-vip-stamp-btn').classList.remove('hidden');
-                    } else {
-                        document.getElementById('vip-lounge-nav-btn').classList.add('hidden');
-                        document.getElementById('golden-toggle-wrap').classList.add('hidden');
-                        document.getElementById('open-vip-stamp-btn').classList.add('hidden');
-                    }
+                } else {
+                    UI.adminNavBtn.classList.add('hidden');
+                    UI.adminNavBtn.classList.remove('flex');
                 }
+
+                // VIPおよび管理者のみメニューとチャットオプションを表示
+                if (window.checkIsVip(currentUserData) || user.email === ADMIN_EMAIL) {
+                    document.getElementById('vip-lounge-nav-btn').classList.remove('hidden');
+                    document.getElementById('vip-lounge-nav-btn').classList.add('flex');
+                    document.getElementById('golden-toggle-wrap').classList.remove('hidden');
+                    document.getElementById('open-vip-stamp-btn').classList.remove('hidden');
+                } else {
+                    document.getElementById('vip-lounge-nav-btn').classList.add('hidden');
+                    document.getElementById('vip-lounge-nav-btn').classList.remove('flex');
+                    document.getElementById('golden-toggle-wrap').classList.add('hidden');
+                    document.getElementById('open-vip-stamp-btn').classList.add('hidden');
+                }
+
+                // ログイン時は必ず初期タブ（フレンド）から開始する
+                window.switchTab('friends');
 
                 listenToAnnouncements();
                 listenToFriendRequests();
@@ -1386,6 +1418,30 @@
                 UI.loginBtn.innerText = "ログイン";
             }
         } else {
+            // ログアウト時に開いていたタブ・チャット・モーダルをすべて閉じて初期状態に戻す
+            window.switchTab('friends');
+            document.getElementById('user-display-name').innerHTML = '';
+            document.getElementById('friends-list').innerHTML = '';
+            document.getElementById('friend-requests-list').innerHTML = '';
+            document.getElementById('chat-messages').innerHTML = '';
+            document.getElementById('admin-users-list').innerHTML = '';
+            document.getElementById('admin-reports-list').innerHTML = '';
+            document.getElementById('admin-chats-list').innerHTML = '';
+            document.getElementById('announcement-bar').classList.add('hidden');
+            document.getElementById('announcement-bar').innerText = '';
+
+            UI.adminNavBtn.classList.add('hidden');
+            UI.adminNavBtn.classList.remove('flex');
+            document.getElementById('vip-lounge-nav-btn')?.classList.add('hidden');
+            document.getElementById('vip-lounge-nav-btn')?.classList.remove('flex');
+            document.getElementById('vip-custom-panel')?.classList.add('hidden');
+            document.getElementById('vip-cpu-btn')?.classList.add('hidden');
+            document.getElementById('golden-toggle-wrap')?.classList.add('hidden');
+            document.getElementById('open-vip-stamp-btn')?.classList.add('hidden');
+            const timeSelect = document.getElementById('pvp-time-select');
+            if (timeSelect) { timeSelect.value = '600'; timeSelect.disabled = true; }
+            if (typeof window.applyVipTheme === 'function') window.applyVipTheme('default');
+
             UI.authScreen.classList.remove('hidden');
             UI.mainScreen.classList.add('hidden');
             currentUserData = null;
@@ -3524,17 +3580,6 @@
         }
     }
 
-    // タブ切り替え時にカレンダーのリアルタイム監視を開始
-    const oldSwitchTab = window.switchTab;
-    window.switchTab = (tabId) => {
-        oldSwitchTab(tabId);
-        if (tabId === 'calendar') {
-            startListeningCalendar();
-            renderCalendar();
-            renderDailyEvents(selectedDateStr);
-        }
-    };
-
     // --- 5. 1対1チャットの「入力中...」表示機能 ---
     let typingTimer = null;
     let unsubTyping = null;
@@ -3700,16 +3745,6 @@
     window.startChessCPU = (difficulty) => {
         if (currentUserData.isChessBanned) return alert("利用が制限されています");
         window.location.href = `chess.html?cpu=${difficulty}`;
-    };
-
-    // タブ切り替え処理の拡張（チェスタブを開いたときにUIを更新）
-    const oldSwitchTabForChess = window.switchTab;
-    window.switchTab = (tabId) => {
-        oldSwitchTabForChess(tabId);
-        if (tabId === 'chess') {
-            window.updateChessUI();
-        }
-        if (tabId === 'admin') window.loadCpuSettingsUI();
     };
 
     // --- 8. Phase 2: チェス対人戦・ランキング・共有 ---
