@@ -2188,7 +2188,7 @@
             const isGolden = document.getElementById('golden-toggle-input')?.checked || false;
             const msgData = {
                 sender: auth.currentUser.email,
-                text: textValue,
+                text: input.value.trim(),
                 timestamp: serverTimestamp(),
                 isGolden: isGolden,
                 isRead: false,
@@ -2199,7 +2199,7 @@
             if (replyingTo) {
                 msgData.replyTo = replyingTo;
             }
-            await addDoc(getChatColRef(), {
+            await addDoc(getChatColRef(), msgData);
             input.value = "";
             cancelReply();
         } catch (error) {
