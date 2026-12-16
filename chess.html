@@ -19,9 +19,8 @@
         body { background-color: #eff6ff; }
         /* VIP限定ヒントのハイライト */
         .highlight-hint { box-shadow: inset 0 0 0 4px rgba(16, 185, 129, 0.9) !important; background-color: rgba(16, 185, 129, 0.3) !important; }
-        /* 盤面が途中から下に下がるのを防ぐ固定ルール */
-        #board { flex-shrink: 0 !important; }
-        #eval-chart-wrap { height: 52px !important; max-height: 52px !important; min-height: 52px !important; flex-shrink: 0 !important; }
+        /* グラフ枠の縦伸び防止 */
+        #eval-chart-wrap { height: 52px !important; max-height: 52px !important; overflow: hidden !important; }
         /* チェス盤の色 */
         .white-1e1d7 { background-color: #f8fafc; }
         .black-3c85d { background-color: #93c5fd; }
@@ -103,7 +102,7 @@
                 <div id="timer-b" class="bg-gray-800 text-white font-mono text-xl font-bold px-3 py-1 rounded shadow">10:00</div>
             </div>
 
-            <div id="board" class="w-full max-w-[min(360px,46vh)] md:max-w-[min(400px,50vh)] shadow-2xl rounded overflow-hidden border-4 border-gray-800"></div>
+            <div id="board" class="w-[320px] sm:w-[380px] aspect-square shadow-2xl rounded overflow-hidden border-4 border-gray-800"></div>
 
             <!-- 👇 VIP専用機能パネル（高さ完全固定版） -->
             <div id="vip-assist-panel" class="hidden w-full max-w-[400px] mt-2 bg-indigo-50 border border-indigo-200 rounded-xl p-2 shadow-inner flex-shrink-0">
@@ -338,47 +337,51 @@
             origPostMessage('go movetime 250'); // 0.25秒で即座に最善手を算出
         };
         function initEvalChart() {
-            if (!isMyVip) return;
-            const canvas = document.getElementById('eval-chart');
-            if (!canvas) return;
-            if (evalChart) evalChart.destroy();
-            evalHistory = [0];
-            const ctx = canvas.getContext('2d');
-            evalChart = new Chart(ctx, {
-                type: 'line',
-                data: {
-                    labels: ['Start', ''],
-                    datasets: [{
-                        data: [0, 0],
-                        borderColor: '#4f46e5',
-                        backgroundColor: 'rgba(79, 70, 229, 0.15)',
-                        borderWidth: 2,
-                        pointRadius: 2,
-                        pointBackgroundColor: '#4f46e5',
-                        fill: true,
-                        tension: 0.2
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    scales: {
-                        x: { display: false },
-                        y: {
-                            min: -10,
-                            max: 10,
-                            display: true,
-                            ticks: { display: false },
-                            grid: {
-                                color: (context) => context.tick.value === 0 ? 'rgba(156, 163, 175, 0.6)' : 'transparent',
-                                drawBorder: false
-                            }
-                        }
+            try {
+                if (!isMyVip) return;
+                const canvas = document.getElementById('eval-chart');
+                if (!canvas || typeof Chart === 'undefined') return;
+                if (evalChart) evalChart.destroy();
+                evalHistory = [0];
+                const ctx = canvas.getContext('2d');
+                evalChart = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: ['Start', ''],
+                        datasets: [{
+                            data: [0, 0],
+                            borderColor: '#4f46e5',
+                            backgroundColor: 'rgba(79, 70, 229, 0.15)',
+                            borderWidth: 2,
+                            pointRadius: 2,
+                            pointBackgroundColor: '#4f46e5',
+                            fill: true,
+                            tension: 0.2
+                        }]
                     },
-                    plugins: { legend: { display: false }, tooltip: { enabled: false } },
-                    animation: { duration: 200 }
-                }
-            });
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        scales: {
+                            x: { display: false },
+                            y: {
+                                min: -10,
+                                max: 10,
+                                display: true,
+                                ticks: { display: false },
+                                grid: {
+                                    color: (context) => context.tick.value === 0 ? 'rgba(156, 163, 175, 0.6)' : 'transparent',
+                                    drawBorder: false
+                                    }
+                            }
+                        },
+                        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+                        animation: { duration: 200 }
+                    }
+                });
+            } catch (e) {
+                console.error("グラフ初期化エラー:", e);
+            }
         }
 
         function updateEvalChart(score, isUndo = false) {
