@@ -297,17 +297,18 @@
             if (game.turn() !== 'w') return alert("CPUの思考中は「待った」を使えません。");
             if (game.history().length < 2) return;
 
-            // 動いているAI思考やヒント計算を即座に強制停止する
             activeAiMode = null;
             isWaitingForHint = false;
             origPostMessage('stop');
             const hintBtn = document.getElementById('btn-hint');
             if (hintBtn) hintBtn.disabled = false;
 
-            game.undo(); game.undo();
-            board.position(game.fen());
+            game.undo();
+            game.undo();
+            if (board) board.position(game.fen());
             $('.square-55d63').removeClass('highlight-hint');
-            clearHighlights(); evaluateBoard();
+            clearHighlights();
+            evaluateBoard();
 
             if (evalHistory.length > 1) evalHistory.pop();
             updateEvalChart(evalHistory[evalHistory.length - 1] || 0, true);
@@ -334,8 +335,9 @@
 
             origPostMessage('stop');
             origPostMessage(`position fen ${game.fen()}`);
-            origPostMessage('go movetime 250'); // 0.25秒で即座に最善手を算出
+            origPostMessage('go movetime 250');
         };
+
         function initEvalChart() {
             try {
                 if (!isMyVip) return;
@@ -372,7 +374,7 @@
                                 grid: {
                                     color: (context) => context.tick.value === 0 ? 'rgba(156, 163, 175, 0.6)' : 'transparent',
                                     drawBorder: false
-                                    }
+                                }
                             }
                         },
                         plugins: { legend: { display: false }, tooltip: { enabled: false } },
@@ -385,25 +387,31 @@
         }
 
         function updateEvalChart(score, isUndo = false) {
-            if (!evalChart) return;
-            const evalEl = document.getElementById('eval-score');
-            if (score > 0) {
-                evalEl.innerHTML = `<span class="text-green-600 font-extrabold text-xl">▲ +${score.toFixed(1)}</span>`;
-                evalEl.className = "bg-green-50 px-6 py-1.5 rounded-full border-2 border-green-400 shadow inline-block min-w-[120px] text-center"; 
-            } else if (score < 0) {
-                evalEl.innerHTML = `<span class="text-red-600 font-extrabold text-xl">▼ ${Math.abs(score).toFixed(1)}</span>`;
-                evalEl.className = "bg-red-50 px-6 py-1.5 rounded-full border-2 border-red-400 shadow inline-block min-w-[120px] text-center"; 
-            } else {
-                evalEl.innerHTML = `<span class="text-gray-500 font-bold text-xl">- 0.0</span>`;
-                evalEl.className = "bg-gray-100 px-6 py-1.5 rounded-full border border-gray-300 shadow-inner inline-block min-w-[120px] text-center"; 
+            try {
+                const evalEl = document.getElementById('eval-score');
+                if (evalEl) {
+                    if (score > 0) {
+                        evalEl.innerHTML = `<span class="text-green-600 font-extrabold text-xl">▲ +${score.toFixed(1)}</span>`;
+                        evalEl.className = "bg-green-50 px-6 py-1.5 rounded-full border-2 border-green-400 shadow inline-block min-w-[120px] text-center";
+                    } else if (score < 0) {
+                        evalEl.innerHTML = `<span class="text-red-600 font-extrabold text-xl">▼ ${Math.abs(score).toFixed(1)}</span>`;
+                        evalEl.className = "bg-red-50 px-6 py-1.5 rounded-full border-2 border-red-400 shadow inline-block min-w-[120px] text-center";
+                    } else {
+                        evalEl.innerHTML = `<span class="text-gray-500 font-bold text-xl">- 0.0</span>`;
+                        evalEl.className = "bg-gray-100 px-6 py-1.5 rounded-full border border-gray-300 shadow-inner inline-block min-w-[120px] text-center";
+                    }
+                }
+                if (!evalChart) return;
+                if (!isUndo) {
+                    evalHistory.push(score);
+                }
+                const displayData = evalHistory.length === 1 ? [evalHistory[0], evalHistory[0]] : evalHistory;
+                evalChart.data.labels = displayData.map(() => '');
+                evalChart.data.datasets[0].data = displayData;
+                evalChart.update();
+            } catch (e) {
+                console.error("グラフ更新エラー:", e);
             }
-            if (!isUndo) {
-                evalHistory.push(score);
-            }
-            const displayData = evalHistory.length === 1 ? [evalHistory[0], evalHistory[0]] : evalHistory;
-            evalChart.data.labels = displayData.map(() => '');
-            evalChart.data.datasets[0].data = displayData;
-            evalChart.update();
         }
         
         // 👇 追加: スキルに応じて「うっかりミス」と「Stockfish」を使い分ける関数
@@ -891,6 +899,16 @@
         }
         window.goToReview = () => window.location.href = 'review.html';
         window.returnToIndex = () => window.location.href = 'index.html';
+    </script>
+    <script>
+        window.addEventListener('load', function() {
+            setTimeout(function() {
+                var b = document.getElementById('board');
+                if (b && b.children.length === 0) {
+                    alert('スクリプトエラーにより盤面の自動初期化が停止しています。F12キーを押して「Console」タブの赤いエラー行番号を確認してください。');
+                }
+            }, 1500);
+        });
     </script>
 </body>
 </html>
