@@ -19,6 +19,9 @@
         body { background-color: #eff6ff; }
         /* VIP限定ヒントのハイライト */
         .highlight-hint { box-shadow: inset 0 0 0 4px rgba(16, 185, 129, 0.9) !important; background-color: rgba(16, 185, 129, 0.3) !important; }
+        /* 盤面が途中から下に下がるのを防ぐ固定ルール */
+        #board { flex-shrink: 0 !important; }
+        #eval-chart-wrap { height: 52px !important; max-height: 52px !important; min-height: 52px !important; flex-shrink: 0 !important; }
         /* チェス盤の色 */
         .white-1e1d7 { background-color: #f8fafc; }
         .black-3c85d { background-color: #93c5fd; }
@@ -102,8 +105,8 @@
 
             <div id="board" class="w-full max-w-[min(360px,46vh)] md:max-w-[min(400px,50vh)] shadow-2xl rounded overflow-hidden border-4 border-gray-800"></div>
 
-            <!-- 👇 VIP専用機能パネル（スリム版） -->
-            <div id="vip-assist-panel" class="hidden w-full max-w-[400px] mt-2 bg-indigo-50 border border-indigo-200 rounded-xl p-2 shadow-inner">
+            <!-- 👇 VIP専用機能パネル（高さ完全固定版） -->
+            <div id="vip-assist-panel" class="hidden w-full max-w-[400px] mt-2 bg-indigo-50 border border-indigo-200 rounded-xl p-2 shadow-inner flex-shrink-0">
                 <div class="flex justify-between items-center mb-1">
                     <span class="text-xs font-bold text-indigo-800">👑 VIP AIアシスト</span>
                     <div class="flex gap-1.5">
@@ -111,9 +114,9 @@
                         <button id="btn-hint" onclick="showHint()" class="text-[11px] bg-yellow-400 border border-yellow-500 px-2 py-0.5 rounded shadow-sm font-bold text-yellow-900 hover:bg-yellow-300 transition">💡 ヒント(残<span id="hint-count">3</span>回)</button>
                     </div>
                 </div>
-                <!-- 評価値推移グラフ（overflow-hiddenで高さ膨張を完全防止） -->
-                <div class="w-full h-10 relative overflow-hidden">
-                    <canvas id="eval-chart"></canvas>
+                <!-- 評価値推移グラフ -->
+                <div id="eval-chart-wrap" style="height: 52px; max-height: 52px;" class="w-full relative overflow-hidden bg-white/70 rounded border border-indigo-100">
+                    <canvas id="eval-chart" height="52"></canvas>
                 </div>
             </div>
 
@@ -336,11 +339,45 @@
         };
         function initEvalChart() {
             if (!isMyVip) return;
-            const ctx = document.getElementById('eval-chart').getContext('2d');
+            const canvas = document.getElementById('eval-chart');
+            if (!canvas) return;
+            if (evalChart) evalChart.destroy();
+            evalHistory = [0];
+            const ctx = canvas.getContext('2d');
             evalChart = new Chart(ctx, {
                 type: 'line',
-                data: { labels: ['Start'], datasets: [{ data: [0], borderColor: '#4f46e5', backgroundColor: 'rgba(79, 70, 229, 0.1)', borderWidth: 2, pointRadius: 0, fill: true, tension: 0.2 }] },
-                options: { responsive: true, maintainAspectRatio: false, scales: { x: { display: false }, y: { min: -10, max: 10, display: false } }, plugins: { legend: { display: false }, tooltip: { enabled: false } }, animation: { duration: 300 } }
+                data: {
+                    labels: ['Start', ''],
+                    datasets: [{
+                        data: [0, 0],
+                        borderColor: '#4f46e5',
+                        backgroundColor: 'rgba(79, 70, 229, 0.15)',
+                        borderWidth: 2,
+                        pointRadius: 2,
+                        pointBackgroundColor: '#4f46e5',
+                        fill: true,
+                        tension: 0.2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: { display: false },
+                        y: {
+                            min: -10,
+                            max: 10,
+                            display: true,
+                            ticks: { display: false },
+                            grid: {
+                                color: (context) => context.tick.value === 0 ? 'rgba(156, 163, 175, 0.6)' : 'transparent',
+                                drawBorder: false
+                            }
+                        }
+                    },
+                    plugins: { legend: { display: false }, tooltip: { enabled: false } },
+                    animation: { duration: 200 }
+                }
             });
         }
 
@@ -357,8 +394,12 @@
                 evalEl.innerHTML = `<span class="text-gray-500 font-bold text-xl">- 0.0</span>`;
                 evalEl.className = "bg-gray-100 px-6 py-1.5 rounded-full border border-gray-300 shadow-inner inline-block min-w-[120px] text-center"; 
             }
-            if (!isUndo) { evalHistory.push(score); evalChart.data.labels.push(''); }
-            evalChart.data.datasets[0].data = evalHistory;
+            if (!isUndo) {
+                evalHistory.push(score);
+            }
+            const displayData = evalHistory.length === 1 ? [evalHistory[0], evalHistory[0]] : evalHistory;
+            evalChart.data.labels = displayData.map(() => '');
+            evalChart.data.datasets[0].data = displayData;
             evalChart.update();
         }
         
@@ -426,15 +467,17 @@
                     document.body.style.color = '#e0f2fe';
                 }
 
+                isMyVip = true;
+
                 // チェス盤スキン反映
                 if (currentUserData.vipChessTheme && currentUserData.vipChessTheme !== 'default') {
                     document.body.classList.add(`chess-theme-${currentUserData.vipChessTheme}`);
                 }
                 
-                // VIP用パネル表示
+                // VIP用パネル表示とグラフ初期化
                 if (!isPvP) {
                     document.getElementById('vip-assist-panel').classList.remove('hidden');
-                    initEvalChart();
+                    setTimeout(() => initEvalChart(), 50);
                 }
             }
 
