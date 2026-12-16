@@ -3461,7 +3461,7 @@
                 const isGolden = document.getElementById('golden-toggle-input')?.checked || false;
                 const msgData = {
                     sender: auth.currentUser.email,
-                    text: textValue,
+                    text: msgText,
                     timestamp: serverTimestamp(),
                     isGolden: isGolden,
                     isRead: false,
@@ -3469,7 +3469,8 @@
                     isPinned: false,
                     reactions: {},
                     bubbleColor: 'bg-navy-500'
-                });
+                };
+                await addDoc(collection(db, `chatApp_chats/${OPEN_CHAT_ID}/messages`), msgData);
             }
         } catch (e) {
             console.warn("リマインドチェックエラー:", e);
