@@ -241,6 +241,23 @@
             document.getElementById('player-name').textContent = currentUserData.name;
             document.getElementById('player-elo').textContent = `Elo: ${currentUserData.chessElo || 1000}`;
 
+            // 👇 1. 自分のVIP判定＆バッジ・テーマ反映
+            const isMyVip = currentUserData.isVip && (!currentUserData.vipUntil || Number(currentUserData.vipUntil) > Date.now());
+            if (isMyVip) {
+                const badgeSvg = currentUserData.vipBadgeType === 'diamond' ? ' 💎' : ' 👑';
+                const titleStr = currentUserData.vipTitle ? ` 《${currentUserData.vipTitle}》` : '';
+                document.getElementById('player-name').innerHTML = `<span class="text-amber-500 font-extrabold">${currentUserData.name}</span>${badgeSvg}<span class="text-xs text-amber-500">${titleStr}</span>`;
+                
+                // スキン反映
+                if (currentUserData.vipTheme === 'royal-gold') {
+                    document.body.style.background = '#090806';
+                    document.body.style.color = '#fef3c7';
+                } else if (currentUserData.vipTheme === 'cyber-neon') {
+                    document.body.style.background = '#030712';
+                    document.body.style.color = '#e0f2fe';
+                }
+            }
+
             if (isPvP) {
                 // 対人戦のセットアップ
                 const roomSnap = await getDoc(doc(db, "chatApp_chess_rooms", roomId));
@@ -249,6 +266,16 @@
                 opponentData = myRole === 'player1' ? roomSnap.data().player2 : roomSnap.data().player1;
                 document.getElementById('cpu-name').textContent = opponentData.name;
                 document.getElementById('cpu-elo').textContent = `Elo: ${opponentData.chessElo || 1000}`;
+
+                // 👇 2. 対人戦（isPvP）のとき、相手がVIPなら相手側にもバッジ・二つ名を表示
+                if (opponentData) {
+                    const isOppVip = opponentData.isVip && (!opponentData.vipUntil || Number(opponentData.vipUntil) > Date.now());
+                    if (isOppVip) {
+                        const oppBadge = opponentData.vipBadgeType === 'diamond' ? ' 💎' : ' 👑';
+                        const oppTitle = opponentData.vipTitle ? ` 《${opponentData.vipTitle}》` : '';
+                        document.getElementById('cpu-name').innerHTML = `<span class="text-amber-500 font-extrabold">${opponentData.name}</span>${oppBadge}<span class="text-xs text-amber-500">${oppTitle}</span>`;
+                    }
+                }
                 document.getElementById('cpu-name').parentElement.previousElementSibling.textContent = '👤';
                 document.getElementById('pvp-chat-box').classList.remove('hidden');
 
