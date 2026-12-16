@@ -85,6 +85,22 @@
             border-color: #0891b2 !important;
             color: #e0f2fe !important;
         }
+
+        /* --- Phase 2: VIPチャット特権 --- */
+        .msg-golden {
+            background: linear-gradient(135deg, #fef08a 0%, #f59e0b 100%) !important;
+            border: 2px solid #fbbf24 !important;
+            box-shadow: 0 4px 15px rgba(245, 158, 11, 0.4), inset 0 2px 5px rgba(255, 255, 255, 0.8) !important;
+            color: #78350f !important;
+            font-size: 1.1rem !important;
+            font-weight: 800 !important;
+        }
+        .dark .msg-golden {
+            background: linear-gradient(135deg, #78350f 0%, #b45309 100%) !important;
+            border: 2px solid #f59e0b !important;
+            box-shadow: 0 4px 15px rgba(245, 158, 11, 0.4), inset 0 2px 5px rgba(255, 255, 255, 0.2) !important;
+            color: #fef3c7 !important;
+        }
     </style>
 </head>
 <body class="bg-navy-50 text-gray-800 dark:bg-slate-900 dark:text-gray-100 transition-colors duration-300 font-sans">
@@ -152,6 +168,10 @@
                 <button onclick="switchTab('settings')" class="nav-btn flex flex-col items-center p-2 rounded-xl hover:bg-navy-600 transition flex-1">
                     <svg class="w-6 h-6 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
                     <span class="text-[10px] md:text-xs font-bold">設定</span>
+                </button>
+                <button id="vip-lounge-nav-btn" onclick="openVipLounge()" class="hidden nav-btn flex flex-col items-center p-2 rounded-xl hover:bg-navy-600 transition flex-1 text-amber-300">
+                    <svg class="w-6 h-6 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"></path></svg>
+                    <span class="text-[10px] md:text-xs font-bold">VIP</span>
                 </button>
                 <button id="admin-nav-btn" onclick="switchTab('admin')" class="hidden nav-btn flex flex-col items-center p-2 rounded-xl bg-red-600 hover:bg-red-700 transition flex-1">
                     <svg class="w-6 h-6 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
@@ -598,6 +618,23 @@
                     </div>
                 </div>
 
+                <!-- Phase 2: VIPスタンプパネル (非表示) -->
+                <div id="vip-stamp-panel" class="hidden absolute bottom-[70px] left-2 w-full max-w-[320px] bg-white dark:bg-slate-800 p-3 rounded-2xl shadow-2xl border border-amber-300 dark:border-amber-600 z-30">
+                    <div class="flex justify-between items-center mb-2 border-b dark:border-slate-600 pb-2">
+                        <h4 class="font-bold text-sm text-amber-600 dark:text-amber-400">✨ VIP専用スタンプ</h4>
+                        <button onclick="toggleVipStampPanel()" class="text-gray-500 hover:text-gray-800 dark:text-gray-300 font-bold px-2">✕</button>
+                    </div>
+                    <div id="vip-stamp-list" class="grid grid-cols-4 gap-2 max-h-48 overflow-y-auto mb-2 content-start min-h-[80px]">
+                        <!-- スタンプ一覧 -->
+                    </div>
+                    <div class="flex gap-2 pt-2 border-t dark:border-slate-600">
+                        <input type="file" id="vip-stamp-upload" accept="image/*" class="hidden">
+                        <label for="vip-stamp-upload" class="flex-1 text-center cursor-pointer bg-amber-100 hover:bg-amber-200 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200 text-xs font-bold py-2 rounded-xl border border-amber-300 transition">
+                            ＋ 新規アップロード
+                        </label>
+                    </div>
+                </div>
+                
                 <!-- アンケートモーダルなどは元のまま配置 -->
                 <div class="p-3 bg-white dark:bg-slate-800 border-t dark:border-slate-700 flex items-end gap-2 relative">
                     <!-- ▼ 追加: 画像選択用の隠しinput -->
@@ -608,6 +645,16 @@
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                     </label>
 
+                    <!-- VIP専用: 強調送信トグル -->
+                    <label id="golden-toggle-wrap" class="hidden flex flex-col items-center justify-center cursor-pointer text-xs font-bold text-amber-500 mb-1 ml-1 flex-shrink-0" title="ゴールデン強調送信">
+                        <input type="checkbox" id="golden-toggle-input" class="hidden peer">
+                        <div class="p-1.5 rounded-full bg-gray-100 dark:bg-slate-700 peer-checked:bg-amber-100 peer-checked:shadow-[0_0_8px_rgba(245,158,11,0.6)] transition text-sm leading-none">✨</div>
+                    </label>
+                    <!-- VIP専用: スタンプボタン -->
+                    <button type="button" id="open-vip-stamp-btn" onclick="toggleVipStampPanel()" class="hidden p-3 bg-amber-50 dark:bg-amber-900/30 text-amber-500 rounded-full hover:bg-amber-100 transition flex-shrink-0">
+                        💎
+                    </button>
+                    
                     <button id="open-poll-btn" onclick="togglePollModal()" class="hidden p-3 bg-teal-50 dark:bg-slate-700 text-teal-600 dark:text-teal-400 rounded-full hover:bg-teal-100 transition flex-shrink-0">
                         📊
                     </button>
@@ -1267,6 +1314,18 @@
                     UI.adminNavBtn.classList.remove('hidden');
                     UI.adminNavBtn.classList.add('flex');
                     loadAdminData();
+
+                        // VIPおよび管理者のみメニューとチャットオプションを表示
+                    if (window.checkIsVip(currentUserData) || user.email === ADMIN_EMAIL) {
+                        document.getElementById('vip-lounge-nav-btn').classList.remove('hidden');
+                        document.getElementById('vip-lounge-nav-btn').classList.add('flex');
+                        document.getElementById('golden-toggle-wrap').classList.remove('hidden');
+                        document.getElementById('open-vip-stamp-btn').classList.remove('hidden');
+                    } else {
+                        document.getElementById('vip-lounge-nav-btn').classList.add('hidden');
+                        document.getElementById('golden-toggle-wrap').classList.add('hidden');
+                        document.getElementById('open-vip-stamp-btn').classList.add('hidden');
+                    }
                 }
 
                 listenToAnnouncements();
@@ -1610,6 +1669,29 @@
     // --- チャット・オープンチャット・ピン留め機能 ---
     const OPEN_CHAT_ID = "global_open_chat_room";
 
+    const VIP_LOUNGE_ID = "vip_lounge_room";
+
+    // コレクションとドキュメントの参照先を切り替えるヘルパー
+    function getChatColRef() {
+        return currentChatId === VIP_LOUNGE_ID 
+            ? collection(db, "chatApp_vip_messages") 
+            : collection(db, `chatApp_chats/${currentChatId}/messages`);
+    }
+    function getMsgDocRef(msgId) {
+        return currentChatId === VIP_LOUNGE_ID 
+            ? doc(db, "chatApp_vip_messages", msgId) 
+            : doc(db, `chatApp_chats/${currentChatId}/messages`, msgId);
+    }
+
+    // VIPラウンジを開く関数
+    window.openVipLounge = () => {
+        document.getElementById('tab-chat').classList.remove('hidden');
+        document.getElementById('chat-with-name').innerHTML = `<span class="vip-name-gold text-xl">✨ VIP専用ラウンジ</span>`;
+        currentChatId = VIP_LOUNGE_ID;
+        cancelReply();
+        loadChatMessages();
+    };
+
     let isInitialOpenChatLoad = true;
     let unsubOpenChatNotify = null;
 
@@ -1681,7 +1763,7 @@
             else pollBtn.classList.add('hidden');
         }
 
-        unsubChat = onSnapshot(query(collection(db, `chatApp_chats/${currentChatId}/messages`), orderBy("timestamp", "asc")), async (snapshot) => {
+        unsubChat = onSnapshot(query(getChatColRef(), orderBy("timestamp", "asc")), async (snapshot) => {
             const box = document.getElementById('chat-messages');
             box.innerHTML = "";
             const isChatOpen = !document.getElementById('tab-chat').classList.contains('hidden');
@@ -1696,7 +1778,7 @@
                 if (msg.isPinned) pinnedMsgData = { id: msgId, text: msg.text, sender: msg.sender };
 
                 if (!msg.isPinned && msg.timestamp && (now - msg.timestamp.toDate().getTime() > ONE_WEEK_MS)) {
-                    deleteDoc(doc(db, `chatApp_chats/${currentChatId}/messages`, msgId)).catch(() => {});
+                    deleteDoc(getMsgDocRef(msgId)).catch(() => {});
                     continue;
                 }
 
@@ -1704,7 +1786,7 @@
 
                 // ★修正: 1対1チャットを開いていて画面が表示中なら、相手からの未読メッセージを「既読」に更新
                 if (!isMine && !msg.isRead && !isGlobal && isChatOpen && document.visibilityState === 'visible') {
-                    updateDoc(doc(db, `chatApp_chats/${currentChatId}/messages`, msgId), { isRead: true }).catch(() => {});
+                    updateDoc(getMsgDocRef(msgId), { isRead: true }).catch(() => {});
                 }
 
                 let senderDisplayName = "自分";
@@ -1759,7 +1841,13 @@
                 const actionBar = document.createElement('div');
                 actionBar.className = `hidden items-center gap-1 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 rounded-full px-2 py-1 shadow-lg mb-1 z-10`;
 
-                REACTION_EMOJIS.forEach(emoji => {
+                // VIPは豪華なリアクションを追加
+                let reactionOptions = [...REACTION_EMOJIS];
+                if (window.checkIsVip(currentUserData) || auth.currentUser.email === ADMIN_EMAIL) {
+                    reactionOptions = [...reactionOptions, '👑', '✨', '💎', '🥂', '💸'];
+                }
+
+                reactionOptions.forEach(emoji => {
                     const eBtn = document.createElement('button');
                     eBtn.className = "hover:scale-125 transition text-sm px-0.5";
                     eBtn.innerText = emoji;
@@ -1863,8 +1951,15 @@
                     bubble.appendChild(optsDiv);
 
                 } else {
-                    // 👇 通常メッセージのUI構築
-                    bubble.className = `max-w-[75%] md:max-w-md rounded-2xl p-3 text-sm shadow-sm break-words whitespace-pre-wrap cursor-pointer select-none ${isMine ? `${myColor} text-white rounded-br-none` : 'bg-white dark:bg-slate-700 dark:text-white border dark:border-slate-600 rounded-bl-none'}`;
+                    // 👇 通常メッセージおよびVIPスタンプのUI構築
+                    if (msg.type === 'stamp') {
+                        bubble.className = "max-w-[160px] cursor-pointer hover:opacity-80 transition select-none bg-transparent";
+                        bubble.innerHTML = `<img src="${msg.imageUrl}" class="w-full h-auto drop-shadow-xl rounded-lg">`;
+                    } else {
+                        const baseStyle = isMine ? `${myColor} text-white rounded-br-none` : 'bg-white dark:bg-slate-700 dark:text-white border dark:border-slate-600 rounded-bl-none';
+                        const goldenStyle = msg.isGolden ? 'msg-golden' : baseStyle;
+                        bubble.className = `max-w-[75%] md:max-w-md rounded-2xl p-3 text-sm shadow-sm break-words whitespace-pre-wrap cursor-pointer select-none ${goldenStyle}`;
+                    }
                     // 👇 追加: 画像のレンダリング
                     if (msg.imageUrl) {
                         const imgWrap = document.createElement('div');
@@ -2008,11 +2103,11 @@
     async function togglePinMessage(msgId, shouldPin) {
         if (shouldPin) {
             // 現在のピン留めを解除（1ルーム1件上書き）
-            const q = query(collection(db, `chatApp_chats/${currentChatId}/messages`), where("isPinned", "==", true));
+            const q = query(getChatColRef(), where("isPinned", "==", true));
             const snap = await getDocs(q);
             snap.forEach(d => updateDoc(d.ref, { isPinned: false }));
         }
-        await updateDoc(doc(db, `chatApp_chats/${currentChatId}/messages`, msgId), { isPinned: shouldPin });
+        await updateDoc(getMsgDocRef(msgId), { isPinned: shouldPin });
     }
 
     function updatePinnedMessageBar(pinnedMsg) {
@@ -2036,7 +2131,7 @@
     // リアクションの追加・取り消し
     window.toggleReaction = async (msgId, emoji, currentReactions) => {
         if (!currentChatId) return;
-        const msgRef = doc(db, `chatApp_chats/${currentChatId}/messages`, msgId);
+        const msgRef = getMsgDocRef(msgId);
         const users = currentReactions[emoji] || [];
         const hasReacted = users.includes(auth.currentUser.email);
         await updateDoc(msgRef, {
@@ -2050,7 +2145,7 @@
         if (newText === null) return; // キャンセル時
         const trimmed = newText.trim();
         if (!trimmed || trimmed === oldText) return;
-        await updateDoc(doc(db, `chatApp_chats/${currentChatId}/messages`, msgId), {
+        await updateDoc(getMsgDocRef(msgId), {
             text: trimmed,
             isEdited: true
         });
@@ -2059,7 +2154,7 @@
     // メッセージの送信取り消し（削除）
     window.deleteMessage = async (msgId) => {
         if (!confirm("このメッセージの送信を取り消しますか？")) return;
-        await deleteDoc(doc(db, `chatApp_chats/${currentChatId}/messages`, msgId));
+        await deleteDoc(getMsgDocRef(msgId));
     };
 
     // メッセージのコピー
@@ -2090,10 +2185,12 @@
         btn.classList.add('opacity-50', 'cursor-not-allowed');
 
         try {
+            const isGolden = document.getElementById('golden-toggle-input')?.checked || false;
             const msgData = {
                 sender: auth.currentUser.email,
-                text: input.value.trim(),
+                text: textValue,
                 timestamp: serverTimestamp(),
+                isGolden: isGolden,
                 isRead: false,
                 isEdited: false,
                 isPinned: false,
@@ -2102,7 +2199,7 @@
             if (replyingTo) {
                 msgData.replyTo = replyingTo;
             }
-            await addDoc(collection(db, `chatApp_chats/${currentChatId}/messages`), msgData);
+            await addDoc(getChatColRef(), {
             input.value = "";
             cancelReply();
         } catch (error) {
@@ -2709,7 +2806,7 @@
         
         if (!question || options.length < 2) return alert("質問と、最低2つの選択肢を入力してください。");
         
-        await addDoc(collection(db, `chatApp_chats/${currentChatId}/messages`), {
+        await addDoc(getChatColRef(), {
             type: 'poll',
             sender: auth.currentUser.email,
             question: question,
@@ -2729,7 +2826,7 @@
 
     window.votePoll = async (msgId, optIndex, currentVotes) => {
         if (!currentChatId) return;
-        const msgRef = doc(db, `chatApp_chats/${currentChatId}/messages`, msgId);
+        const msgRef = getMsgDocRef(msgId);
         
         const newVotes = { ...currentVotes };
         let hasVotedThis = false;
@@ -2805,10 +2902,12 @@
                 imageUrl = await uploadImageToCloudinary(selectedImageFile);
             }
 
+            const isGolden = document.getElementById('golden-toggle-input')?.checked || false;
             const msgData = {
                 sender: auth.currentUser.email,
                 text: textValue,
                 timestamp: serverTimestamp(),
+                isGolden: isGolden,
                 isRead: false,
                 isEdited: false,
                 isPinned: false,
@@ -2822,7 +2921,7 @@
             if (replyingTo) msgData.replyTo = replyingTo;
             if (imageUrl) msgData.imageUrl = imageUrl;
             
-            await addDoc(collection(db, `chatApp_chats/${currentChatId}/messages`), msgData);
+            await addDoc(getChatColRef(), msgData);
             
             // 入力欄とプレビューの初期化
             input.value = "";
@@ -3359,10 +3458,12 @@
                 });
 
                 const msgText = `📢 【本日の予定リマインド】\n${lines.join('\n')}`;
-                await addDoc(collection(db, `chatApp_chats/${OPEN_CHAT_ID}/messages`), {
+                const isGolden = document.getElementById('golden-toggle-input')?.checked || false;
+                const msgData = {
                     sender: auth.currentUser.email,
-                    text: msgText,
+                    text: textValue,
                     timestamp: serverTimestamp(),
+                    isGolden: isGolden,
                     isRead: false,
                     isEdited: false,
                     isPinned: false,
@@ -3863,6 +3964,71 @@
             alert("VIP設定の更新に失敗しました。");
         }
     };
+
+    // --- Phase 2: VIPスタンプの処理 ---
+    window.toggleVipStampPanel = () => {
+        const panel = document.getElementById('vip-stamp-panel');
+        panel.classList.toggle('hidden');
+        if (!panel.classList.contains('hidden')) {
+            renderVipStamps();
+        }
+    };
+
+    window.renderVipStamps = () => {
+        const list = document.getElementById('vip-stamp-list');
+        list.innerHTML = '';
+        const stamps = currentUserData.vipStamps || [];
+        stamps.forEach(url => {
+            const img = document.createElement('img');
+            img.src = url;
+            img.className = "w-full aspect-square object-contain cursor-pointer hover:scale-110 transition drop-shadow rounded-lg bg-gray-50 dark:bg-slate-700/50 p-1";
+            img.onclick = () => sendVipStamp(url);
+            list.appendChild(img);
+        });
+        if (stamps.length === 0) {
+            list.innerHTML = '<p class="col-span-4 text-xs text-gray-500 text-center mt-2">スタンプがありません<br>画像をアップロードしてください</p>';
+        }
+    };
+
+    window.sendVipStamp = async (url) => {
+        if (!currentChatId) return;
+        toggleVipStampPanel();
+        try {
+            const msgData = {
+                type: 'stamp',
+                imageUrl: url,
+                sender: auth.currentUser.email,
+                timestamp: serverTimestamp(),
+                isRead: false,
+                isVip: true,
+                reactions: {}
+            };
+            await addDoc(getChatColRef(), msgData);
+        } catch (e) { alert("スタンプ送信エラー: " + e.message); }
+    };
+
+    const stampUploadInput = document.getElementById('vip-stamp-upload');
+    if (stampUploadInput) {
+        stampUploadInput.addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const uploadLabel = document.querySelector('label[for="vip-stamp-upload"]');
+            uploadLabel.innerText = "アップロード中...";
+            try {
+                // 既存のCloudinaryアップロード関数を使用
+                const url = await uploadImageToCloudinary(file);
+                const newStamps = [...(currentUserData.vipStamps || []), url];
+                await updateDoc(doc(db, "chatApp_users", auth.currentUser.email), { vipStamps: newStamps });
+                currentUserData.vipStamps = newStamps;
+                renderVipStamps();
+            } catch (error) {
+                alert("エラーが発生しました: " + error.message);
+            } finally {
+                uploadLabel.innerText = "＋ 新規アップロード";
+                e.target.value = "";
+            }
+        });
+    }
     </script>
 </body>
 </html>
