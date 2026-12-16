@@ -149,6 +149,11 @@
         <!-- ナビゲーションバー (上に固定) -->
         <header class="bg-navy-700 text-white rounded-b-3xl shadow-lg pt-4 pb-2 px-2 z-10">
             <div class="text-center mb-3 text-sm font-medium tracking-wider opacity-80" id="user-display-name"></div>
+            <!-- 👇 自分の名前のすぐ横に追加 -->
+            <button onclick="openVipInfoModal()" class="ml-2 px-2.5 py-1 bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-500 hover:to-yellow-600 text-amber-950 font-extrabold text-[11px] rounded-full shadow-sm flex items-center gap-1 transition transform hover:scale-105 cursor-pointer">
+                <span>👑</span>
+                <span>VIP特典</span>
+            </button>
             <nav class="flex justify-around items-center">
                 <button onclick="switchTab('friends')" class="nav-btn relative flex flex-col items-center p-2 rounded-xl hover:bg-navy-600 transition flex-1">
                     <span id="total-unread-badge" class="hidden absolute top-1 right-1/4 bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full shadow">0</span>
@@ -3831,6 +3836,16 @@
         } catch(e) { console.error("分析データ取得エラー:", e); }
     }
 
+    window.openVipInfoModal = () => {
+        const modal = document.getElementById('vip-info-modal');
+        if (modal) modal.classList.remove('hidden');
+    };
+
+    window.closeVipInfoModal = () => {
+        const modal = document.getElementById('vip-info-modal');
+        if (modal) modal.classList.add('hidden');
+    };
+    
     window.startChessCPU = (difficulty) => {
         if (currentUserData.isChessBanned) return alert("利用が制限されています");
         window.location.href = `chess.html?cpu=${difficulty}`;
@@ -4206,5 +4221,58 @@
         });
     }
     </script>
+    
+    <!-- 👇 VIP会員紹介モーダル -->
+    <div id="vip-info-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4" onclick="if(event.target === this) closeVipInfoModal()">
+        <div class="bg-white dark:bg-slate-800 w-full max-w-md rounded-2xl shadow-2xl border-2 border-amber-400 overflow-hidden transform transition-all">
+            <!-- タイトル -->
+            <div class="bg-gradient-to-r from-amber-500 via-yellow-500 to-amber-500 p-4 text-center relative">
+                <h2 class="text-lg font-extrabold text-amber-950 tracking-wide">👑 VIP会員のご案内</h2>
+                <button onclick="closeVipInfoModal()" class="absolute right-3 top-3 w-7 h-7 rounded-full bg-amber-950/15 hover:bg-amber-950/25 text-amber-950 font-bold text-sm flex items-center justify-center transition">✕</button>
+            </div>
+
+            <!-- 本文エリア -->
+            <div class="p-5 space-y-4 text-gray-700 dark:text-gray-200 text-sm">
+                <p class="text-xs text-center text-gray-500 dark:text-gray-400 font-bold">
+                    VIP会員になると、チャットやチェスがさらに楽しく・便利になる特別な機能が解放されます！
+                </p>
+
+                <!-- VIP会員の大まかな機能 -->
+                <div class="bg-amber-50/80 dark:bg-slate-700/60 border border-amber-200 dark:border-slate-600 rounded-xl p-3.5 space-y-2.5">
+                    <p class="text-xs font-extrabold text-amber-800 dark:text-amber-300">✨ VIP会員の主な特典・機能</p>
+                    <ul class="space-y-2 text-xs leading-relaxed">
+                        <li class="flex items-start gap-2">
+                            <span class="text-amber-500 font-bold">◆</span>
+                            <span><strong>限定カスタマイズ＆バッジ：</strong>特別なVIPバッジの表示や、チェス盤の限定デザインスキンを変更できます。</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="text-amber-500 font-bold">◆</span>
+                            <span><strong>対局中のAIアシスト機能：</strong>CPU戦での「最善手ヒント」「待った機能」、リアルタイムの「形勢評価グラフ」が使えます。</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="text-amber-500 font-bold">◆</span>
+                            <span><strong>AI棋譜レビュー＆戦績分析：</strong>対局後に悪手・好手を振り返るAIレビューや、時間帯別の勝率レポートを見られます。</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="text-amber-500 font-bold">◆</span>
+                            <span><strong>特別AI対戦＆報酬2倍：</strong>最強クラスの「Grandmaster AI」への挑戦権と、対局後の獲得ボーナスが2.0倍になります。</span>
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- VIP会員になる方法 -->
+                <div class="bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 rounded-xl p-3.5 text-center">
+                    <p class="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 mb-1">【VIP会員になる方法】</p>
+                    <p class="text-xs font-extrabold text-gray-800 dark:text-white leading-relaxed">
+                        VIP会員になりたい場合は、管理者に声をかけてください。よろしくお願いします。
+                    </p>
+                </div>
+
+                <button onclick="closeVipInfoModal()" class="w-full py-2.5 bg-gray-800 hover:bg-gray-700 dark:bg-amber-500 dark:hover:bg-amber-600 text-white dark:text-amber-950 font-bold text-xs rounded-xl shadow transition">
+                    閉じる
+                </button>
+            </div>
+        </div>
+    </div>
 </body>
 </html>
