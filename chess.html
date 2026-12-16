@@ -111,8 +111,8 @@
                         <button id="btn-hint" onclick="showHint()" class="text-[11px] bg-yellow-400 border border-yellow-500 px-2 py-0.5 rounded shadow-sm font-bold text-yellow-900 hover:bg-yellow-300 transition">💡 ヒント(残<span id="hint-count">3</span>回)</button>
                     </div>
                 </div>
-                <!-- 評価値推移グラフ -->
-                <div class="w-full h-10 relative">
+                <!-- 評価値推移グラフ（overflow-hiddenで高さ膨張を完全防止） -->
+                <div class="w-full h-10 relative overflow-hidden">
                     <canvas id="eval-chart"></canvas>
                 </div>
             </div>
@@ -202,6 +202,8 @@
         let evalHistory = [0];
         let evalChart = null;
         let isWaitingForHint = false;
+        let activeAiMode = null; // 'cpu' | 'hint' | null（キャンセル管理用）
+        let latestEvalScore = 0; // 探索中の最新評価値を一時保持
 
         const urlParams = new URLSearchParams(window.location.search);
         roomId = urlParams.get('room');
@@ -212,6 +214,17 @@
         const sfCode = `importScripts('https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js');`;
         const blob = new Blob([sfCode], {type: 'application/javascript'});
         const stockfish = new Worker(URL.createObjectURL(blob));
+
+        // どの箇所から go コマンドが送られても思考モードを自動判別できるようにする
+        const origPostMessage = stockfish.postMessage.bind(stockfish);
+        stockfish.postMessage = function(cmd) {
+            if (typeof cmd === 'string' && cmd.startsWith('go ')) {
+                if (!isWaitingForHint) {
+                    activeAiMode = 'cpu';
+                }
+            }
+            origPostMessage(cmd);
+        };
 
         const cpuLevel = urlParams.get('cpu') || 'normal';
         const cpuConfig = {
@@ -226,13 +239,13 @@
             if (isPvP || isGameEnded) return;
             const line = event.data;
             
-            // 評価値の抽出とグラフ反映 (VIP用)
+            // 探索途中の評価値は数値だけ記録し、グラフ描画は bestmove 確定時に1回だけ行う
             if (isMyVip && line.includes('info depth') && line.includes('score cp')) {
                 const match = line.match(/score cp (-?\d+)/);
                 if (match) {
                     let score = parseInt(match[1]) / 100;
                     if (game.turn() === 'b') score = -score; // 白視点に補正
-                    updateEvalChart(score);
+                    latestEvalScore = score;
                 }
             }
             if (isMyVip && line.includes('info depth') && line.includes('score mate')) {
@@ -241,22 +254,34 @@
                     let mate = parseInt(match[1]);
                     let score = mate > 0 ? 10 : -10;
                     if (game.turn() === 'b') score = -score;
-                    updateEvalChart(score);
+                    latestEvalScore = score;
                 }
             }
 
             if (line.startsWith('bestmove')) {
+                // 「待った」等でキャンセル済みの応答なら完全に無視する
+                if (!activeAiMode) return;
+
+                const mode = activeAiMode;
+                activeAiMode = null;
+
                 const match = line.match(/^bestmove ([a-h][1-8])([a-h][1-8])([qrbn])?/);
                 if (match) {
-                    if (isWaitingForHint) {
+                    if (mode === 'hint') {
                         isWaitingForHint = false;
+                        const hintBtn = document.getElementById('btn-hint');
+                        if (hintBtn) hintBtn.disabled = false;
+                        $('.square-55d63').removeClass('highlight-hint');
                         $('.square-' + match[1]).addClass('highlight-hint');
                         $('.square-' + match[2]).addClass('highlight-hint');
                         addLog(`💡 ヒント: ${match[1]} から ${match[2]} がAIの推奨です。`);
-                    } else {
+                    } else if (mode === 'cpu') {
+                        // すでにプレイヤーのターンに戻っている場合は二重実行を防ぐ
+                        if (game.turn() === 'w') return;
                         game.move({ from: match[1], to: match[2], promotion: match[3] || 'q' });
                         board.position(game.fen());
                         clearHighlights(); evaluateBoard();
+                        if (isMyVip) updateEvalChart(latestEvalScore);
                         addLog(`CPUが ${match[1]} から ${match[2]} に動かしました。`);
                         checkStatus();
                     }
@@ -267,26 +292,48 @@
         // --- VIPアシスト関数 ---
         window.undoMove = () => {
             if (isPvP) return alert("対人戦では待ったは使えません。");
+            if (game.turn() !== 'w') return alert("CPUの思考中は「待った」を使えません。");
             if (game.history().length < 2) return;
+
+            // 動いているAI思考やヒント計算を即座に強制停止する
+            activeAiMode = null;
+            isWaitingForHint = false;
+            origPostMessage('stop');
+            const hintBtn = document.getElementById('btn-hint');
+            if (hintBtn) hintBtn.disabled = false;
+
             game.undo(); game.undo();
             board.position(game.fen());
+            $('.square-55d63').removeClass('highlight-hint');
             clearHighlights(); evaluateBoard();
-            evalHistory.pop(); evalHistory.pop();
-            updateEvalChart(evalHistory[evalHistory.length-1] || 0, true);
+
+            if (evalHistory.length > 1) evalHistory.pop();
+            updateEvalChart(evalHistory[evalHistory.length - 1] || 0, true);
             addLog("↩️ 1ターン巻き戻しました。");
         };
 
         window.showHint = () => {
             if (isPvP) return alert("対人戦では使えません。");
+            if (game.turn() !== 'w') return alert("自分のターンのときのみヒントを使えます。");
+            if (isWaitingForHint) return;
             if (hintCount <= 0) return alert("ヒントの残り回数がありません。");
+
             hintCount--;
             document.getElementById('hint-count').textContent = hintCount;
+            $('.square-55d63').removeClass('highlight-hint');
             clearHighlights();
-            isWaitingForHint = true;
-            stockfish.postMessage(`position fen ${game.fen()}`);
-            stockfish.postMessage(`go depth 12`);
-        };
 
+            const hintBtn = document.getElementById('btn-hint');
+            if (hintBtn) hintBtn.disabled = true;
+
+            isWaitingForHint = true;
+            activeAiMode = 'hint';
+            addLog("⏳ AIが最善手を計算中...");
+
+            origPostMessage('stop');
+            origPostMessage(`position fen ${game.fen()}`);
+            origPostMessage('go movetime 250'); // 0.25秒で即座に最善手を算出
+        };
         function initEvalChart() {
             if (!isMyVip) return;
             const ctx = document.getElementById('eval-chart').getContext('2d');
