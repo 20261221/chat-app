@@ -338,6 +338,18 @@
                                 <option value="cyber-neon">💠 サイバーネオン</option>
                             </select>
                         </div>
+
+                        <!-- VIP限定チェス盤スキン -->
+                        <div class="mb-4">
+                            <label class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-1">VIP限定チェス盤スキン</label>
+                            <select id="vip-chess-theme-select" class="w-full px-3 py-1.5 text-xs rounded-lg border border-amber-300 font-bold">
+                                <option value="default">標準（ブルー×ホワイト）</option>
+                                <option value="marble">🏛️ 大理石調</option>
+                                <option value="gold-ebony">✨ 純金 × 黒檀</option>
+                                <option value="dark-neon">💠 ダークネオン</option>
+                                <option value="sakura">🌸 桜ピンク</option>
+                            </select>
+                        </div>
                     
                         <button onclick="saveVipCustomization()" class="w-full py-2 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 text-white font-bold text-xs rounded-lg shadow transition">
                             VIP設定を保存して反映する
@@ -355,10 +367,21 @@
                     <!-- ルーム作成・参加メニュー -->
                     <div id="pvp-menu">
                         <p class="text-xs text-gray-500 dark:text-gray-400 mb-3">招待リンクか6桁のコードを使って対戦します。</p>
-                        <div class="flex flex-col gap-2">
+                        <div class="flex flex-col gap-2 mb-3">
+                            <div class="flex flex-col gap-1.5 bg-gray-50 dark:bg-slate-800 p-2 rounded-xl border border-gray-200 dark:border-slate-600">
+                                <label class="text-xs font-bold text-gray-700 dark:text-gray-300">⏳ 持ち時間（VIPホスト限定）</label>
+                                <select id="pvp-time-select" class="w-full p-2 border rounded-lg text-xs dark:bg-slate-700 dark:text-white dark:border-slate-500" disabled>
+                                    <option value="600">10分（標準）</option>
+                                    <option value="60">1分（超早指し）</option>
+                                    <option value="180">3分（電撃戦）</option>
+                                    <option value="300">5分(サクサク)</option>
+                                    <option value="1800">30分（長考）</option>
+                                </select>
+                            </div>
                             <button onclick="createChessRoom()" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-sm transition shadow-sm">ルームを作る</button>
-                            <div class="flex gap-2">
-                                <input type="text" id="join-room-code" placeholder="6桁のコード" class="flex-1 px-3 py-2 border rounded-xl text-sm dark:bg-slate-800 dark:text-white dark:border-slate-600">
+                        </div>
+                        <div class="flex gap-2">
+                            <input type="text" id="join-room-code" placeholder="6桁のコード" class="flex-1 px-3 py-2 border rounded-xl text-sm dark:bg-slate-800 dark:text-white dark:border-slate-600">
                                 <button onclick="joinChessRoom()" class="py-2.5 px-4 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl text-sm transition shadow-sm">入る</button>
                             </div>
                         </div>
@@ -389,6 +412,8 @@
                         <button onclick="startChessCPU('easy')" class="w-full flex items-center justify-between p-3 rounded-xl border border-green-200 bg-green-50 hover:bg-green-100 dark:bg-green-900/30 dark:border-green-800 transition"><div class="text-left"><p class="font-bold text-green-700 dark:text-green-400">Easy</p><p class="text-[10px] text-green-600/80 dark:text-green-500">想定Elo: 800 (初心者向け)</p></div><span class="text-green-600">▶</span></button>
                         <button onclick="startChessCPU('normal')" class="w-full flex items-center justify-between p-3 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/30 dark:border-blue-800 transition"><div class="text-left"><p class="font-bold text-blue-700 dark:text-blue-400">Normal</p><p class="text-[10px] text-blue-600/80 dark:text-blue-500">想定Elo: 1000 (少し考える)</p></div><span class="text-blue-600">▶</span></button>
                         <button onclick="startChessCPU('hard')" class="w-full flex items-center justify-between p-3 rounded-xl border border-red-200 bg-red-50 hover:bg-red-100 dark:bg-red-900/30 dark:border-red-800 transition"><div class="text-left"><p class="font-bold text-red-700 dark:text-red-400">Hard</p><p class="text-[10px] text-red-600/80 dark:text-red-500">想定Elo: 1200 (数手先を読む)</p></div><span class="text-red-600">▶</span></button>
+                        <!-- VIP専用AI -->
+                        <button id="vip-cpu-btn" onclick="startChessCPU('vip')" class="hidden w-full flex items-center justify-between p-3 rounded-xl border-2 border-purple-400 bg-gradient-to-r from-purple-100 to-fuchsia-100 dark:from-purple-900/40 dark:to-fuchsia-900/40 transition hover:shadow-lg"><div class="text-left"><p class="font-extrabold text-purple-800 dark:text-purple-300">👑 VIP専用AI (Grandmaster)</p><p class="text-[10px] text-purple-600 dark:text-purple-400">想定Elo: 2000+ (裏ボス)</p></div><span class="text-purple-600">▶</span></button>
                     </div>
                 </div>
 
@@ -923,6 +948,25 @@
                                 <span id="val-blunder-hard" class="w-12 text-right font-mono font-bold">0%</span>
                             </div>
                         </div>
+                        <!-- VIP専用AI -->
+                        <div class="pt-3 border-t dark:border-slate-700">
+                            <p class="font-bold text-xs text-purple-600 mb-2">VIP専用AI (裏ボス)</p>
+                            <div class="flex items-center gap-3 text-xs mb-2">
+                                <span class="w-14 text-gray-500 font-bold">Skill</span>
+                                <input type="range" id="cpu-skill-vip" min="0" max="20" value="20" oninput="updateCpuUi()" class="flex-1 accent-purple-500">
+                                <span id="val-skill-vip" class="w-12 text-right font-mono font-bold">20</span>
+                            </div>
+                            <div class="flex items-center gap-3 text-xs mb-2">
+                                <span class="w-14 text-gray-500 font-bold">Time</span>
+                                <input type="range" id="cpu-time-vip" min="0" max="11" value="10" oninput="updateCpuUi()" class="flex-1 accent-purple-500">
+                                <span id="val-time-vip" class="w-12 text-right font-mono font-bold">2500ms</span>
+                            </div>
+                            <div class="flex items-center gap-3 text-xs">
+                                <span class="w-14 text-gray-500 font-bold">うっかり</span>
+                                <input type="range" id="cpu-blunder-vip" min="0" max="100" step="5" value="0" oninput="updateCpuUi()" class="flex-1 accent-purple-500">
+                                <span id="val-blunder-vip" class="w-12 text-right font-mono font-bold">0%</span>
+                            </div>
+                        </div>
                     </div>
                 </div>
                 <div class="bg-white dark:bg-slate-700 p-4 rounded-2xl shadow-sm border dark:border-slate-600">
@@ -1286,6 +1330,9 @@
                     document.getElementById('vip-custom-panel')?.classList.remove('hidden');
                     document.getElementById('vip-title-input').value = currentUserData.vipTitle || '';
                     document.getElementById('vip-theme-select').value = currentUserData.vipTheme || 'default';
+                    document.getElementById('vip-chess-theme-select').value = currentUserData.vipChessTheme || 'default';
+                    document.getElementById('pvp-time-select').disabled = false;
+                    document.getElementById('vip-cpu-btn').classList.remove('hidden');
                     const badgeRadio = document.querySelector(`input[name="vip-badge"][value="${currentUserData.vipBadgeType || 'crown'}"]`);
                     if (badgeRadio) badgeRadio.checked = true;
 
@@ -3722,10 +3769,11 @@
     // ルーム作成
     window.createChessRoom = async () => {
         if (currentUserData.isChessBanned) return alert("利用が制限されています");
+        const timeConfig = parseInt(document.getElementById('pvp-time-select').value) || 600;
         const code = Math.floor(100000 + Math.random() * 900000).toString(); // 6桁
         currentChessRoomId = code;
         await setDoc(doc(db, "chatApp_chess_rooms", code), {
-            player1: currentUserData, player2: null, status: 'waiting', p1Ready: false, p2Ready: false, createdAt: serverTimestamp()
+            player1: currentUserData, player2: null, status: 'waiting', p1Ready: false, p2Ready: false, timeConfig: timeConfig, createdAt: serverTimestamp()
         });
         showLobby(code);
         listenRoom(code, 'player1');
@@ -3821,7 +3869,7 @@
 
     // スライダーを動かした時に数値を表示する
     window.updateCpuUi = () => {
-        ['easy', 'normal', 'hard'].forEach(level => {
+        ['easy', 'normal', 'hard', 'vip'].forEach(level => {
             const skillVal = document.getElementById(`cpu-skill-${level}`).value;
             const timeIdx = document.getElementById(`cpu-time-${level}`).value;
             const blunderVal = document.getElementById(`cpu-blunder-${level}`).value;
@@ -3838,7 +3886,7 @@
             const snap = await getDoc(doc(db, "chatApp_settings", "chess_cpu"));
             if (snap.exists()) {
                 const data = snap.data();
-                ['easy', 'normal', 'hard'].forEach(level => {
+                ['easy', 'normal', 'hard', 'vip'].forEach(level => {
                     if (data[level]) {
                         document.getElementById(`cpu-skill-${level}`).value = data[level].skill;
                         const timeIdx = TIME_STEPS.indexOf(data[level].time);
@@ -3856,7 +3904,7 @@
     // 保存ボタンを押した時の処理
     window.saveCpuSettings = async () => {
         const config = {};
-        ['easy', 'normal', 'hard'].forEach(level => {
+        ['easy', 'normal', 'hard', 'vip'].forEach(level => {
             config[level] = {
                 skill: parseInt(document.getElementById(`cpu-skill-${level}`).value),
                 time: TIME_STEPS[parseInt(document.getElementById(`cpu-time-${level}`).value)],
@@ -3920,17 +3968,20 @@
         const titleVal = document.getElementById('vip-title-input').value.trim().slice(0, 15);
         const badgeVal = document.querySelector('input[name="vip-badge"]:checked')?.value || 'crown';
         const themeVal = document.getElementById('vip-theme-select').value;
+        const chessThemeVal = document.getElementById('vip-chess-theme-select').value;
     
         try {
             await updateDoc(doc(db, "chatApp_users", user.email), {
                 vipTitle: titleVal,
                 vipBadgeType: badgeVal,
-                vipTheme: themeVal
+                vipTheme: themeVal,
+                vipChessTheme: chessThemeVal
             });
             if (currentUserData) {
                 currentUserData.vipTitle = titleVal;
                 currentUserData.vipBadgeType = badgeVal;
                 currentUserData.vipTheme = themeVal;
+                currentUserData.vipChessTheme = chessThemeVal;
                 updateHeaderProfileUI();
             }
             window.applyVipTheme(themeVal);
