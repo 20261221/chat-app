@@ -42,6 +42,21 @@
             100% { box-shadow: inset 0 0 0 0 rgba(239, 68, 68, 0); background-color: rgba(239,68,68,0); }
         }
         .in-check { animation: pulse-red 1.5s infinite !important; }
+        
+        /* チェス盤テーマ設定 */
+        body.chess-theme-marble .white-1e1d7 { background: url('https://www.transparenttextures.com/patterns/white-marble.png'), #f0f0f0; }
+        body.chess-theme-marble .black-3c85d { background: url('https://www.transparenttextures.com/patterns/black-marble.png'), #6b7280; }
+        
+        body.chess-theme-gold-ebony .white-1e1d7 { background: linear-gradient(135deg, #d4af37, #f3e5ab); box-shadow: inset 0 0 10px rgba(0,0,0,0.1); }
+        body.chess-theme-gold-ebony .black-3c85d { background: #1a1a1a; box-shadow: inset 0 0 10px rgba(0,0,0,0.5); }
+        
+        body.chess-theme-dark-neon .white-1e1d7 { background-color: #1e293b; border: 1px solid #38bdf8; }
+        body.chess-theme-dark-neon .black-3c85d { background-color: #0f172a; border: 1px solid #818cf8; }
+        body.chess-theme-dark-neon .highlight1-32417, body.chess-theme-dark-neon .highlight2-9c5d2 { background-color: rgba(6, 182, 212, 0.6); }
+
+        body.chess-theme-sakura .white-1e1d7 { background-color: #fdf2f8; }
+        body.chess-theme-sakura .black-3c85d { background-color: #fbcfe8; }
+        body.chess-theme-sakura .highlight1-32417, body.chess-theme-sakura .highlight2-9c5d2 { background-color: rgba(244, 114, 182, 0.6); }
     </style>
 </head>
 <body class="flex flex-col h-screen overflow-hidden text-gray-800">
@@ -128,6 +143,7 @@
                     <span class="text-gray-600 text-sm">獲得EXP</span>
                     <span id="res-exp-diff" class="text-lg text-teal-500">+20</span>
                 </div>
+                <div id="vip-bonus-msg" class="hidden bg-gradient-to-r from-amber-100 to-yellow-100 text-amber-800 text-xs py-1.5 px-2 rounded-lg font-bold mt-2 shadow-sm border border-amber-300">👑 VIPボーナス 2.0x 適用！</div>
                 <div id="level-up-msg" class="hidden bg-yellow-100 text-yellow-800 text-xs py-1 px-2 rounded font-bold animate-bounce mt-2">🎉 レベルアップ！</div>
             </div>
             <button onclick="returnToIndex()" class="w-full py-3 bg-[#1d4ed8] text-white font-bold rounded-xl shadow-lg hover:bg-opacity-90 transition">チャットへ戻る</button>
@@ -174,7 +190,8 @@
         const cpuConfig = {
             easy: { name: 'CPU (Easy)', elo: 800, skill: 0, time: 50, blunder: 65 },
             normal: { name: 'CPU (Normal)', elo: 1000, skill: 1, time: 300, blunder: 30 },
-            hard: { name: 'CPU (Hard)', elo: 1200, skill: 7, time: 2000, blunder: 0 }
+            hard: { name: 'CPU (Hard)', elo: 1200, skill: 7, time: 2000, blunder: 0 },
+            vip: { name: '👑 VIP専用AI (Grandmaster)', elo: 2000, skill: 20, time: 2500, blunder: 0 }
         };
         const currentCpu = cpuConfig[cpuLevel] || cpuConfig.normal;
 
@@ -256,6 +273,11 @@
                     document.body.style.background = '#030712';
                     document.body.style.color = '#e0f2fe';
                 }
+
+                // チェス盤スキン反映
+                if (currentUserData.vipChessTheme && currentUserData.vipChessTheme !== 'default') {
+                    document.body.classList.add(`chess-theme-${currentUserData.vipChessTheme}`);
+                }
             }
 
             if (isPvP) {
@@ -263,7 +285,14 @@
                 const roomSnap = await getDoc(doc(db, "chatApp_chess_rooms", roomId));
                 if (!roomSnap.exists()) { alert("ルームが見つかりません。"); return window.location.href = 'index.html'; }
                 
-                opponentData = myRole === 'player1' ? roomSnap.data().player2 : roomSnap.data().player1;
+                const roomData = roomSnap.data();
+                if (roomData.timeConfig) {
+                    timerW = roomData.timeConfig;
+                    timerB = roomData.timeConfig;
+                    updateTimerUI();
+                }
+
+                opponentData = myRole === 'player1' ? roomData.player2 : roomData.player1;
                 document.getElementById('cpu-name').textContent = opponentData.name;
                 document.getElementById('cpu-elo').textContent = `Elo: ${opponentData.chessElo || 1000}`;
 
@@ -293,6 +322,7 @@
                         if (data.easy) Object.assign(cpuConfig.easy, data.easy);
                         if (data.normal) Object.assign(cpuConfig.normal, data.normal);
                         if (data.hard) Object.assign(cpuConfig.hard, data.hard);
+                        if (data.vip) Object.assign(cpuConfig.vip, data.vip);
                     }
                 } catch(e) { console.error("設定の取得に失敗しました(初期値で開始します)", e); }
 
@@ -591,7 +621,10 @@
             const eloDiff = Math.round(32 * (actualScore - expectedScore));
             const newElo = Math.max(100, myElo + eloDiff);
 
-            const expGain = result === 'win' ? 20 : (result === 'draw' ? 10 : 5);
+            const isMyVip = currentUserData.isVip && (!currentUserData.vipUntil || Number(currentUserData.vipUntil) > Date.now());
+            const baseExpGain = result === 'win' ? 20 : (result === 'draw' ? 10 : 5);
+            const expGain = isMyVip ? baseExpGain * 2 : baseExpGain;
+
             let currentExp = currentUserData.chessExp || 0;
             let currentLv = currentUserData.chessLv || 1;
             let neededExp = currentLv * 100;
@@ -623,6 +656,7 @@
             else { diffEl.textContent = `(${eloDiff})`; diffEl.className = "text-red-500 text-xs ml-1 font-bold"; }
             
             document.getElementById('res-exp-diff').textContent = `+${expGain}`;
+            if (isMyVip) document.getElementById('vip-bonus-msg').classList.remove('hidden');
             if (isLevelUp) document.getElementById('level-up-msg').classList.remove('hidden');
 
             modal.classList.remove('hidden');
