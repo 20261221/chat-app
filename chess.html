@@ -463,7 +463,7 @@
             document.getElementById('player-elo').textContent = `Elo: ${currentUserData.chessElo || 1000}`;
 
             // 👇 1. 自分のVIP判定＆バッジ・テーマ反映
-            const isMyVip = currentUserData.isVip && (!currentUserData.vipUntil || Number(currentUserData.vipUntil) > Date.now());
+            isMyVip = currentUserData.isVip && (!currentUserData.vipUntil || Number(currentUserData.vipUntil) > Date.now());
             if (isMyVip) {
                 const badgeSvg = currentUserData.vipBadgeType === 'diamond' ? ' 💎' : ' 👑';
                 const titleStr = currentUserData.vipTitle ? ` 《${currentUserData.vipTitle}》` : '';
@@ -477,8 +477,6 @@
                     document.body.style.background = '#030712';
                     document.body.style.color = '#e0f2fe';
                 }
-
-                isMyVip = true;
 
                 // チェス盤スキン反映
                 if (currentUserData.vipChessTheme && currentUserData.vipChessTheme !== 'default') {
