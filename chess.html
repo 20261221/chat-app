@@ -62,6 +62,20 @@
         body.chess-theme-sakura .white-1e1d7 { background-color: #fdf2f8; }
         body.chess-theme-sakura .black-3c85d { background-color: #fbcfe8; }
         body.chess-theme-sakura .highlight1-32417, body.chess-theme-sakura .highlight2-9c5d2 { background-color: rgba(244, 114, 182, 0.6); }
+
+        /* ダークウッド（ショップ新スキン） */
+        body.chess-theme-dark-wood .white-1e1d7 {
+            background: linear-gradient(135deg, #c89f6f, #b08354);
+            box-shadow: inset 0 0 8px rgba(62, 39, 18, 0.25);
+        }
+        body.chess-theme-dark-wood .black-3c85d {
+            background: linear-gradient(135deg, #4e2f1d, #361f12);
+            box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.45);
+        }
+        body.chess-theme-dark-wood .highlight1-32417,
+        body.chess-theme-dark-wood .highlight2-9c5d2 {
+            background-color: rgba(245, 158, 11, 0.55);
+        }
     </style>
 </head>
 <body class="flex flex-col h-screen overflow-hidden text-gray-800">
@@ -164,6 +178,7 @@
                     <span id="res-exp-diff" class="text-lg text-teal-500">+20</span>
                 </div>
                 <div id="vip-bonus-msg" class="hidden bg-gradient-to-r from-amber-100 to-yellow-100 text-amber-800 text-xs py-1.5 px-2 rounded-lg font-bold mt-2 shadow-sm border border-amber-300">👑 VIPボーナス 2.0x 適用！</div>
+                <div id="shop-exp-boost-msg" class="hidden bg-gradient-to-r from-cyan-100 to-teal-100 text-teal-800 text-xs py-1.5 px-2 rounded-lg font-bold mt-2 shadow-sm border border-teal-300">⚡ EXP2倍アイテム適用！</div>
                 <div id="level-up-msg" class="hidden bg-yellow-100 text-yellow-800 text-xs py-1 px-2 rounded font-bold animate-bounce mt-2">🎉 レベルアップ！</div>
             </div>
             <!-- 👇 VIP専用レビュー画面へのボタン -->
@@ -462,14 +477,22 @@
             document.getElementById('player-name').textContent = currentUserData.name;
             document.getElementById('player-elo').textContent = `Elo: ${currentUserData.chessElo || 1000}`;
 
-            // 👇 1. 自分のVIP判定＆バッジ・テーマ反映
+            const escapeHtmlChess = (str) => String(str || '').replace(/[&<>"']/g, s => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[s]));
+
+            // 👇 1. 自分のVIP判定＆バッジ・テーマ反映（称号パス・購入済みスキンにも対応）
             isMyVip = currentUserData.isVip && (!currentUserData.vipUntil || Number(currentUserData.vipUntil) > Date.now());
+            const hasMyTitlePass = Boolean(currentUserData.titlePassUntil && Number(currentUserData.titlePassUntil) > Date.now());
+            const safeMyName = escapeHtmlChess(currentUserData.name);
+            const safeMyTitle = escapeHtmlChess(currentUserData.vipTitle);
+
             if (isMyVip) {
                 const badgeSvg = currentUserData.vipBadgeType === 'diamond' ? ' 💎' : ' 👑';
-                const titleStr = currentUserData.vipTitle ? ` 《${currentUserData.vipTitle}》` : '';
-                document.getElementById('player-name').innerHTML = `<span class="text-amber-500 font-extrabold">${currentUserData.name}</span>${badgeSvg}<span class="text-xs text-amber-500">${titleStr}</span>`;
+                const titleStr = safeMyTitle ? ` 《${safeMyTitle}》` : '';
+                document.getElementById('player-name').innerHTML = `<span class="text-amber-500 font-extrabold">${safeMyName}</span>${badgeSvg}<span class="text-xs text-amber-500">${titleStr}</span>`;
                 
-                // スキン反映
+                // アプリ全体スキン反映（VIP専用）
                 if (currentUserData.vipTheme === 'royal-gold') {
                     document.body.style.background = '#090806';
                     document.body.style.color = '#fef3c7';
@@ -477,19 +500,23 @@
                     document.body.style.background = '#030712';
                     document.body.style.color = '#e0f2fe';
                 }
-
-                // チェス盤スキン反映
-                if (currentUserData.vipChessTheme && currentUserData.vipChessTheme !== 'default') {
-                    document.body.classList.add(`chess-theme-${currentUserData.vipChessTheme}`);
-                }
                 
                 // VIP用パネル表示とグラフ初期化
                 if (!isPvP) {
                     document.getElementById('vip-assist-panel').classList.remove('hidden');
                     setTimeout(() => initEvalChart(), 50);
                 }
+            } else if (hasMyTitlePass && safeMyTitle) {
+                document.getElementById('player-name').innerHTML = `${safeMyName}<span class="text-xs text-indigo-600 font-bold"> 《${safeMyTitle}》</span>`;
             }
 
+            // チェス盤スキン反映（VIP会員 または ショップで購入済み）
+            const selectedChessTheme = currentUserData.vipChessTheme || 'default';
+            const ownedThemes = Array.isArray(currentUserData.ownedChessThemes) ? currentUserData.ownedChessThemes : [];
+            if (selectedChessTheme !== 'default' && (isMyVip || ownedThemes.includes(selectedChessTheme))) {
+                document.body.classList.add(`chess-theme-${selectedChessTheme}`);
+            }
+            
             if (isPvP) {
                 // 対人戦のセットアップ
                 const roomSnap = await getDoc(doc(db, "chatApp_chess_rooms", roomId));
@@ -506,15 +533,21 @@
                 document.getElementById('cpu-name').textContent = opponentData.name;
                 document.getElementById('cpu-elo').textContent = `Elo: ${opponentData.chessElo || 1000}`;
 
-                // 👇 2. 対人戦（isPvP）のとき、相手がVIPなら相手側にもバッジ・二つ名を表示
+                // 👇 2. 対人戦（isPvP）のとき、相手のVIPバッジ・二つ名（称号パス含む）を表示
                 if (opponentData) {
                     const isOppVip = opponentData.isVip && (!opponentData.vipUntil || Number(opponentData.vipUntil) > Date.now());
+                    const hasOppTitlePass = Boolean(opponentData.titlePassUntil && Number(opponentData.titlePassUntil) > Date.now());
+                    const safeOppName = escapeHtmlChess(opponentData.name);
+                    const safeOppTitle = escapeHtmlChess(opponentData.vipTitle);
                     if (isOppVip) {
                         const oppBadge = opponentData.vipBadgeType === 'diamond' ? ' 💎' : ' 👑';
-                        const oppTitle = opponentData.vipTitle ? ` 《${opponentData.vipTitle}》` : '';
-                        document.getElementById('cpu-name').innerHTML = `<span class="text-amber-500 font-extrabold">${opponentData.name}</span>${oppBadge}<span class="text-xs text-amber-500">${oppTitle}</span>`;
+                        const oppTitle = safeOppTitle ? ` 《${safeOppTitle}》` : '';
+                        document.getElementById('cpu-name').innerHTML = `<span class="text-amber-500 font-extrabold">${safeOppName}</span>${oppBadge}<span class="text-xs text-amber-500">${oppTitle}</span>`;
+                    } else if (hasOppTitlePass && safeOppTitle) {
+                        document.getElementById('cpu-name').innerHTML = `${safeOppName}<span class="text-xs text-indigo-600 font-bold"> 《${safeOppTitle}》</span>`;
                     }
                 }
+                
                 document.getElementById('cpu-name').parentElement.previousElementSibling.textContent = '👤';
                 document.getElementById('pvp-chat-box').classList.remove('hidden');
 
@@ -832,8 +865,12 @@
             const newElo = Math.max(100, myElo + eloDiff);
 
             const isMyVip = currentUserData.isVip && (!currentUserData.vipUntil || Number(currentUserData.vipUntil) > Date.now());
+            const hasExpBoost = Boolean(currentUserData.expBoostUntil && Number(currentUserData.expBoostUntil) > Date.now());
             const baseExpGain = result === 'win' ? 20 : (result === 'draw' ? 10 : 5);
-            const expGain = isMyVip ? baseExpGain * 2 : baseExpGain;
+            let expMultiplier = 1;
+            if (isMyVip) expMultiplier *= 2;
+            if (hasExpBoost) expMultiplier *= 2;
+            const expGain = baseExpGain * expMultiplier;
 
             let currentExp = currentUserData.chessExp || 0;
             let currentLv = currentUserData.chessLv || 1;
@@ -867,6 +904,7 @@
             
             document.getElementById('res-exp-diff').textContent = `+${expGain}`;
             if (isMyVip) document.getElementById('vip-bonus-msg').classList.remove('hidden');
+            if (hasExpBoost) document.getElementById('shop-exp-boost-msg')?.classList.remove('hidden');
             if (isLevelUp) document.getElementById('level-up-msg').classList.remove('hidden');
 
             // VIP用レビューデータ保存とボタン表示
