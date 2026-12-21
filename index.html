@@ -1423,7 +1423,7 @@
                 } else {
                     const randomId = "user_" + Math.random().toString(36).substring(2, 8);
                     // 👇 追加: 新規ユーザー作成時にもチェスデータを含めるように修正
-                    currentUserData = { email: user.email, name: user.email.split('@')[0], friendId: randomId, icon: '😊', statusMsg: '', isFrozen: false, searchable: true, isOnline: true, lastActive: serverTimestamp(), chessLv: 1, chessExp: 0, chessElo: 1000, chessWin: 0, chessLoss: 0, chessDraw: 0, isChessBanned: false, coins: 0, stampTickets: 0, ownedChessThemes: [], expBoostUntil: null, titlePassUntil: null, isStudying: false, studyUntil: null };
+                    currentUserData = { email: user.email, name: user.email.split('@')[0], friendId: randomId, icon: '😊', statusMsg: '', isFrozen: false, searchable: true, isOnline: true, lastActive: serverTimestamp(), chessLv: 1, chessExp: 0, chessElo: 1000, chessWin: 0, chessLoss: 0, chessDraw: 0, isChessBanned: false, studyCoins: 0, stampTickets: 0, ownedChessThemes: [], expBoostUntil: null, titlePassUntil: null, isStudying: false, studyUntil: null };
                     await setDoc(userRef, currentUserData);
                 }
 
@@ -4243,7 +4243,7 @@
 
     // ヘッダー右上＆ショップ上部のコイン・チケット表示を更新
     window.updateCurrencyUI = () => {
-        const coins = Math.max(0, Math.floor(Number(currentUserData?.coins || 0)));
+        const coins = Math.max(0, Math.floor(Number(currentUserData?.studyCoins || 0)));
         const tickets = Math.max(0, Math.floor(Number(currentUserData?.stampTickets || 0)));
 
         const hc = document.getElementById('header-coins');
@@ -4525,12 +4525,12 @@
                 const snap = await tx.get(userRef);
                 if (!snap.exists()) throw new Error('USER_NOT_FOUND');
                 const data = snap.data();
-                const currentCoins = Number(data.coins || 0);
+                const currentCoins = Number(data.studyCoins || 0);
                 if (currentCoins < price) throw new Error('COINS_SHORT');
 
                 const now = Date.now();
                 const isVipNow = window.checkIsVip(data);
-                const updates = { coins: currentCoins - price };
+                const updates = { studyCoins: currentCoins - price };
 
                 if (itemId === 'exp_2x') {
                     const base = Math.max(now, Number(data.expBoostUntil || 0));
