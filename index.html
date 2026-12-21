@@ -498,7 +498,11 @@
                 <div class="bg-gradient-to-r from-navy-700 to-indigo-700 text-white p-5 rounded-2xl shadow-md">
                     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                         <div>
-                            <h3 class="text-lg font-extrabold flex items-center gap-2">🛒 Navy ショップ</h3>
+                            <div class="flex items-center gap-2">
+                                <h3 class="text-lg font-extrabold flex items-center gap-2">🛒 Navy ショップ</h3>
+                                <!-- 👇 追加: FocusNote紹介ボタン -->
+                                <button onclick="openFocusNoteInfoModal()" class="w-6 h-6 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center text-xs font-bold transition transform hover:scale-110" title="コインの貯め方">❓</button>
+                            </div>
                             <p class="text-xs text-blue-100 mt-0.5">FocusNoteで貯めたコインを使って、特別なアイテムと交換できます。</p>
                         </div>
                         <div class="flex items-center gap-2">
@@ -972,6 +976,47 @@
                     <hr class="dark:border-slate-600">
                     
                     <button id="logout-btn" class="w-full py-3 bg-red-100 text-red-600 dark:bg-red-900 dark:text-red-200 font-bold rounded-xl transition hover:bg-red-200">ログアウト</button>
+                </div>
+            </div>
+
+            <!-- FocusNote（コインの貯め方）紹介モーダル -->
+            <div id="focusnote-info-modal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-sm transition-opacity duration-200 opacity-0">
+                <div class="bg-white dark:bg-slate-800 w-full max-w-md p-6 rounded-2xl shadow-2xl border dark:border-slate-600 transform transition-transform duration-200 scale-95">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="text-xl font-extrabold text-teal-700 dark:text-teal-400 flex items-center gap-2">📚 FocusNoteとは？</h3>
+                        <button onclick="closeFocusNoteInfoModal()" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 text-3xl leading-none">&times;</button>
+                    </div>
+            
+                    <div class="space-y-4 text-sm text-gray-700 dark:text-gray-300">
+                        <p><strong>FocusNote</strong>は、Chromebookの「フタ」を閉じて、紙とペンでの勉強に集中するための専用アプリです。</p>
+                    
+                        <div class="bg-amber-50 dark:bg-amber-900/30 p-4 rounded-xl border border-amber-200 dark:border-amber-700/50">
+                            <h4 class="font-bold text-amber-800 dark:text-amber-400 flex items-center gap-1.5 mb-2"><span class="text-lg">🪙</span> コインの貯め方</h4>
+                            <ul class="list-disc list-inside space-y-1.5 text-amber-900 dark:text-amber-200 text-xs font-medium">
+                                <li>FocusNoteで集中した時間 <strong class="text-amber-600 dark:text-amber-400">1分につき1コイン</strong> もらえます！</li>
+                                <li>毎日継続すると「連続ボーナス」でさらに大量のコインを獲得できます。</li>
+                                <li><span class="text-red-600 dark:text-red-400 font-bold">※注意:</span> 別タブを開いたりサボったりすると記録が無効になり、コインはもらえません。</li>
+                            </ul>
+                        </div>
+
+                        <div class="bg-teal-50 dark:bg-teal-900/30 p-4 rounded-xl border border-teal-200 dark:border-teal-700/50">
+                            <h4 class="font-bold text-teal-800 dark:text-teal-400 flex items-center gap-1.5 mb-2"><span class="text-lg">✨</span> その他の連動機能</h4>
+                            <ul class="list-disc list-inside space-y-1.5 text-teal-900 dark:text-teal-200 text-xs font-medium">
+                                <li><strong>勉強中マーク:</strong> FocusNoteで勉強を始めると、Navy Chatのフレンドリストに「📚 勉強中」と表示されます。</li>
+                                <li><strong>ランキング:</strong> みんなの勉強時間がランキング化され、モチベーションがアップします。</li>
+                            </ul>
+                        </div>
+                    
+                        <p class="text-xs text-gray-500 dark:text-gray-400 font-bold text-center mt-3">
+                            FocusNoteでしっかり勉強して、<br>貯めたコインでNavy Chatの限定アイテムをゲットしよう！
+                        </p>
+                    </div>
+                
+                    <div class="mt-6 flex justify-center">
+                        <button onclick="closeFocusNoteInfoModal()" class="px-10 py-2.5 bg-gray-200 hover:bg-gray-300 dark:bg-slate-700 dark:hover:bg-slate-600 font-bold rounded-xl transition shadow-sm text-sm">
+                            閉じる
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -3929,6 +3974,26 @@
     window.closeVipInfoModal = () => {
         const modal = document.getElementById('vip-info-modal');
         if (modal) modal.classList.add('hidden');
+    };
+
+    // FocusNote紹介モーダルの開閉
+    window.openFocusNoteInfoModal = () => {
+        const modal = document.getElementById('focusnote-info-modal');
+        modal.classList.remove('hidden');
+        // 少し遅らせてフワッと表示するアニメーション
+        setTimeout(() => {
+            modal.classList.remove('opacity-0');
+            modal.querySelector('div').classList.remove('scale-95');
+        }, 10);
+    };
+
+    window.closeFocusNoteInfoModal = () => {
+        const modal = document.getElementById('focusnote-info-modal');
+        modal.classList.add('opacity-0');
+        modal.querySelector('div').classList.add('scale-95');
+        setTimeout(() => {
+            modal.classList.add('hidden');
+        }, 200);
     };
     
     window.startChessCPU = (difficulty) => {
