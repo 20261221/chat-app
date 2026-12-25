@@ -136,10 +136,16 @@
             <h2 class="text-2xl font-extrabold text-navy-800 dark:text-white">Navy Chat</h2>
         </div>
         <div class="space-y-4 max-w-sm mx-auto w-full">
+            <div id="auth-status-alert" class="hidden p-3.5 rounded-2xl border text-xs font-bold leading-relaxed"></div>
             <input type="email" id="email" placeholder="メールアドレス" class="w-full p-4 bg-gray-50 dark:bg-slate-700 border border-gray-200 dark:border-slate-600 rounded-2xl focus:outline-none focus:ring-2 focus:ring-navy-500 transition">
             <input type="password" id="password" placeholder="パスワード（6文字以上）" class="w-full p-4 bg-gray-50 dark:bg-slate-700 border border-gray-200 dark:border-slate-600 rounded-2xl focus:outline-none focus:ring-2 focus:ring-navy-500 transition">
             <button id="login-btn" class="w-full py-4 bg-navy-600 hover:bg-navy-700 text-white font-bold rounded-2xl shadow-lg transition transform hover:-translate-y-1">ログイン</button>
-            <button id="signup-btn" class="w-full py-4 bg-teal-500 hover:bg-teal-600 text-white font-bold rounded-2xl shadow-lg transition transform hover:-translate-y-1">新規登録</button>
+            <div class="p-3.5 rounded-2xl bg-blue-50 dark:bg-slate-700/70 border border-blue-100 dark:border-slate-600 text-center space-y-1.5">
+                <p class="text-xs font-bold text-gray-600 dark:text-gray-300">新規登録は Navy Portal から行ってください</p>
+                <a href="/navy-portal/" class="inline-block text-xs font-extrabold text-navy-600 dark:text-blue-400 hover:underline">
+                    🌐 Navy Portal へ移動する ➔
+                </a>
+            </div>
         </div>
     </div>
 
@@ -1132,7 +1138,7 @@
 
 <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-    import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
     import { getFirestore, doc, getDoc, getDocs, updateDoc, setDoc, onSnapshot, collection, addDoc, serverTimestamp, query, orderBy, limit, deleteDoc, where, arrayUnion, arrayRemove, runTransaction } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
     // ダークモードの初期化（localStorageから復元）
@@ -1207,9 +1213,33 @@
         adminNavBtn: document.getElementById('admin-nav-btn'),
         announcementBar: document.getElementById('announcement-bar'),
         loginBtn: document.getElementById('login-btn'),
-        signupBtn: document.getElementById('signup-btn'),
+        authStatusAlert: document.getElementById('auth-status-alert'),
         tabs: ['friends', 'profile', 'settings', 'admin', 'calendar', 'chess', 'shop']
     };
+
+    function resolveApprovalStatus(docSnap, email) {
+        if (email === ADMIN_EMAIL) return "approved";
+        if (!docSnap.exists()) return "approved"; // ドキュメントがない既存ユーザー
+        const status = docSnap.data().status;
+        if (!status) return "approved";           // status未設定の既存ユーザー
+        return status;
+    }
+
+    function showAuthStatusAlert(type, message) {
+        if (!UI.authStatusAlert) return;
+        UI.authStatusAlert.className = "p-3.5 rounded-2xl border text-xs font-bold leading-relaxed " + (
+            type === "pending"
+                ? "bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-900/30 dark:text-amber-200 dark:border-amber-700"
+                : "bg-red-50 text-red-800 border-red-300 dark:bg-red-900/30 dark:text-red-200 dark:border-red-700"
+        );
+        UI.authStatusAlert.textContent = message;
+    }
+
+    function clearAuthStatusAlert() {
+        if (!UI.authStatusAlert) return;
+        UI.authStatusAlert.classList.add('hidden');
+        UI.authStatusAlert.textContent = "";
+    }
 
     // 画像をCloudinaryにアップロードして、URLを受け取る関数
     async function uploadImageToCloudinary(file) {
@@ -1430,6 +1460,28 @@
             try {
                 const userRef = doc(db, "chatApp_users", user.email);
                 const userSnap = await getDoc(userRef);
+
+                // --- 承認ステータス判定（データ更新や画面切替より前に実行） ---
+                const approvalStatus = resolveApprovalStatus(userSnap, user.email);
+                if (approvalStatus === "pending") {
+                    const msg = "⏳ 現在、管理者の承認待ちです。Navy Portal で承認された後に再度ログインしてください。";
+                    showAuthStatusAlert("pending", msg);
+                    alert(msg);
+                    await signOut(auth);
+                    UI.loginBtn.innerText = "ログイン";
+                    UI.loginBtn.disabled = false;
+                    return;
+                }
+                if (approvalStatus === "rejected") {
+                    const msg = "❌ この登録申請は承認されませんでした。";
+                    showAuthStatusAlert("rejected", msg);
+                    alert(msg);
+                    await signOut(auth);
+                    UI.loginBtn.innerText = "ログイン";
+                    UI.loginBtn.disabled = false;
+                    return;
+                }
+                clearAuthStatusAlert();
                 
                 if (userSnap.exists()) {
                     currentUserData = userSnap.data();
@@ -1573,6 +1625,7 @@
                 alert("データベースエラー: " + e.message);
                 await signOut(auth);
                 UI.loginBtn.innerText = "ログイン";
+                UI.loginBtn.disabled = false;
             }
         } else {
             // ログアウト時に開いていたタブ・チャット・モーダルをすべて閉じて初期状態に戻す
@@ -1616,22 +1669,24 @@
     });
 
     UI.loginBtn.addEventListener('click', async () => {
-        try {
-            await signInWithEmailAndPassword(auth, document.getElementById('email').value, document.getElementById('password').value);
-        } catch (err) { alert("ログイン失敗: " + err.message); }
-    });
-
-    UI.signupBtn.addEventListener('click', async () => {
-        const secret = prompt("新規登録のための合言葉を入力してください");
-        if (secret !== "オスカー[E]") {
-            alert("合言葉が違います。");
-            return;
+        const email = document.getElementById('email').value.trim();
+        const password = document.getElementById('password').value;
+        if (!email || !password) {
+            return showAuthStatusAlert("error", "メールアドレスとパスワードを入力してください。");
         }
+        clearAuthStatusAlert();
+        UI.loginBtn.disabled = true;
+        UI.loginBtn.innerText = "確認中...";
         try {
-            await createUserWithEmailAndPassword(auth, document.getElementById('email').value, document.getElementById('password').value);
-        } catch (err) { alert("登録失敗: " + err.message); }
+            await signInWithEmailAndPassword(auth, email, password);
+            // 承認チェックと画面切替は onAuthStateChanged で実行されます
+        } catch (err) {
+            showAuthStatusAlert("error", "ログイン失敗: " + err.message);
+            UI.loginBtn.disabled = false;
+            UI.loginBtn.innerText = "ログイン";
+        }
     });
-
+    
     document.getElementById('logout-btn').addEventListener('click', () => signOut(auth));
 
     // --- プロフィールの更新処理 ---
@@ -4405,6 +4460,17 @@
         unsubMyUserData = onSnapshot(userRef, async (snap) => {
             if (!snap.exists()) return;
             const fresh = snap.data();
+
+            if (email !== ADMIN_EMAIL && (fresh.status === "pending" || fresh.status === "rejected")) {
+                const msg = fresh.status === "pending"
+                    ? "⏳ 現在、管理者の承認待ちです。"
+                    : "❌ この登録申請は承認されませんでした。";
+                showAuthStatusAlert(fresh.status, msg);
+                alert(msg);
+                await signOut(auth);
+                return;
+            }
+            
             currentUserData = { ...currentUserData, ...fresh };
 
             // お試しVIP期限切れチェック
