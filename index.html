@@ -1225,9 +1225,12 @@
             method: 'POST',
             body: formData
         });
-        
+
         const data = await response.json();
-        return data.secure_url; 
+        if (!response.ok || !data.secure_url) {
+            throw new Error(data.error?.message || "画像のアップロードに失敗しました");
+        }
+        return data.secure_url;
     }
     
     window.switchTab = (tabId) => {
@@ -1811,8 +1814,9 @@
                         let newestMsg = null;
                         const now = Date.now();
                         snap.forEach(d => {
-                            const m = d.data();
-                            if (m.timestamp && (now - m.timestamp.toDate().getTime() > ONE_WEEK_MS)) {
+                            const m = d.data() || {};
+                            const mTime = (m.timestamp && typeof m.timestamp.toDate === 'function') ? m.timestamp.toDate().getTime() : 0;
+                            if (!m.isPinned && mTime && (now - mTime > ONE_WEEK_MS)) {
                                 deleteDoc(d.ref).catch(()=>{}); return;
                             }
                             if (m.sender !== auth.currentUser.email && !m.isRead) count++;
@@ -1822,12 +1826,15 @@
                                 const isChatOpen = !document.getElementById('tab-chat').classList.contains('hidden');
                                 if (!isChatOpen || currentChatId !== roomId) {
                                     const cached = nameCache.get(friendEmail);
-                                    const fName = cached ? cached.name : friendEmail.split('@')[0];
-                                    showNewMessageToast(friendEmail, fName, m.text);
+                                    const fName = (cached && typeof cached === 'object' ? cached.name : cached) || friendEmail.split('@')[0];
+                                    const notifyText = (typeof m.text === 'string' && m.text)
+                                        ? m.text
+                                        : (m.type === 'stamp' ? '💎 スタンプを送信しました' : (m.imageUrl ? '📷 画像を送信しました' : (m.type === 'poll' ? '📊 アンケート' : '新着メッセージ')));
+                                    showNewMessageToast(friendEmail, fName, notifyText);
                                     triggerNotifierAlert();
                                     if (document.visibilityState !== 'visible') {
                                         playNotificationSound();
-                                        showDesktopNotification(`新着: ${fName}`, m.text);
+                                        showDesktopNotification(`新着: ${fName}`, notifyText);
                                     }
                                 }
                             }
@@ -1858,9 +1865,11 @@
                         }
                         
                         const prefix = m.sender === auth.currentUser.email ? "自分: " : "";
+                        const mText = typeof m.text === 'string' ? m.text : '';
                         if (m.type === 'poll') lastMessageText = prefix + "📊 アンケート";
-                        else if (m.imageUrl) lastMessageText = prefix + (m.text ? `📷 ${m.text}` : "📷 画像を送信しました");
-                        else lastMessageText = prefix + m.text;
+                        else if (m.type === 'stamp') lastMessageText = prefix + "💎 スタンプを送信しました";
+                        else if (m.imageUrl) lastMessageText = prefix + (mText ? `📷 ${mText}` : "📷 画像を送信しました");
+                        else lastMessageText = prefix + mText;
                     }
                 } catch(e) {}
 
@@ -2022,11 +2031,16 @@
         loadChatMessages(friendName);
     };
 
-    // チャット読み込み（1対1・オープン共通）
+    let chatRenderSeq = 0;
+
+    // チャット読み込み（1対1・オープン・VIPラウンジ共通）
     function loadChatMessages(friendName = null) {
         if (unsubChat) unsubChat();
-        
-        const isGlobal = currentChatId === OPEN_CHAT_ID;
+        const myChatId = currentChatId;
+        if (!myChatId || !auth.currentUser) return;
+
+        const isGlobal = myChatId === OPEN_CHAT_ID;
+        const isVipLounge = myChatId === VIP_LOUNGE_ID;
         const pollBtn = document.getElementById('open-poll-btn');
         if (pollBtn) {
             // オープンチャットの時のみアンケートボタンを表示
@@ -2034,332 +2048,433 @@
             else pollBtn.classList.add('hidden');
         }
 
+        const box = document.getElementById('chat-messages');
+        if (box) {
+            box.innerHTML = '<p class="text-center text-xs text-gray-400 py-4">メッセージを読み込み中...</p>';
+        }
+
         unsubChat = onSnapshot(query(getChatColRef(), orderBy("timestamp", "asc")), async (snapshot) => {
-            const box = document.getElementById('chat-messages');
-            box.innerHTML = "";
+            const renderSeq = ++chatRenderSeq;
+            const boxEl = document.getElementById('chat-messages');
+            if (!boxEl || !auth.currentUser || currentChatId !== myChatId) return;
+
             const isChatOpen = !document.getElementById('tab-chat').classList.contains('hidden');
             const now = Date.now();
-            let pinnedMsgData = null; 
+            let pinnedMsgData = null;
             const globalNames = {};
+            const frag = document.createDocumentFragment();
 
             for (const docSnap of snapshot.docs) {
-                const msg = docSnap.data();
+                if (renderSeq !== chatRenderSeq || currentChatId !== myChatId) return;
+
+                const msg = docSnap.data() || {};
                 const msgId = docSnap.id;
 
-                if (msg.isPinned) pinnedMsgData = { id: msgId, text: msg.text, sender: msg.sender };
+                try {
+                    const msgText = typeof msg.text === 'string' ? msg.text : '';
+                    const msgTimeObj = (msg.timestamp && typeof msg.timestamp.toDate === 'function') ? msg.timestamp.toDate() : null;
+                    const fallbackLabel = msgText || (
+                        msg.type === 'stamp' ? '💎 スタンプ' :
+                        msg.type === 'poll' ? `📊 ${msg.question || 'アンケート'}` :
+                        msg.imageUrl ? '📷 画像' : ''
+                    );
 
-                if (!msg.isPinned && msg.timestamp && (now - msg.timestamp.toDate().getTime() > ONE_WEEK_MS)) {
-                    deleteDoc(getMsgDocRef(msgId)).catch(() => {});
-                    continue;
-                }
+                    if (msg.isPinned) {
+                        pinnedMsgData = { id: msgId, text: fallbackLabel, sender: msg.sender };
+                    }
 
-                const isMine = msg.sender === auth.currentUser.email;
+                    if (!msg.isPinned && msgTimeObj && (now - msgTimeObj.getTime() > ONE_WEEK_MS)) {
+                        deleteDoc(getMsgDocRef(msgId)).catch(() => {});
+                        continue;
+                    }
 
-                // ★修正: 1対1チャットを開いていて画面が表示中なら、相手からの未読メッセージを「既読」に更新
-                if (!isMine && !msg.isRead && !isGlobal && isChatOpen && document.visibilityState === 'visible') {
-                    updateDoc(getMsgDocRef(msgId), { isRead: true }).catch(() => {});
-                }
+                    const isMine = msg.sender === auth.currentUser.email;
 
-                let senderDisplayName = "自分";
-                let senderIcon = "👤";
-                let senderPhotoURL = null;
+                    // 1対1チャットを開いていて画面が表示中なら、相手からの未読メッセージを「既読」に更新
+                    if (!isMine && !msg.isRead && !isGlobal && !isVipLounge && isChatOpen && document.visibilityState === 'visible') {
+                        updateDoc(getMsgDocRef(msgId), { isRead: true }).catch(() => {});
+                    }
 
-                if (!isMine) {
-                    if (isGlobal) {
-                        if (!globalNames[msg.sender]) {
-                            const uSnap = await getDoc(doc(db, "chatApp_users", msg.sender));
-                            if (uSnap.exists()) {
-                                const uData = uSnap.data();
-                                nameCache.set(msg.sender, uData);
-                                // 👇 userData: uData を追加してVIP情報も保持する
-                                globalNames[msg.sender] = { name: uData.name, icon: uData.icon || "👤", photoURL: uData.photoURL || null, userData: uData };
-                            } else {
-                                globalNames[msg.sender] = { name: msg.sender.split('@')[0], icon: "👤", photoURL: null, userData: null };
+                    let senderDisplayName = "自分";
+                    let senderIcon = "👤";
+                    let senderPhotoURL = null;
+
+                    if (!isMine) {
+                        if (isGlobal || isVipLounge) {
+                            if (msg.sender && !globalNames[msg.sender]) {
+                                try {
+                                    const uSnap = await getDoc(doc(db, "chatApp_users", msg.sender));
+                                    if (uSnap.exists()) {
+                                        const uData = uSnap.data();
+                                        nameCache.set(msg.sender, uData);
+                                        globalNames[msg.sender] = { name: uData.name, icon: uData.icon || "👤", photoURL: uData.photoURL || null, userData: uData };
+                                    } else {
+                                        globalNames[msg.sender] = { name: msg.sender.split('@')[0], icon: "👤", photoURL: null, userData: null };
+                                    }
+                                } catch (e) {
+                                    const fallbackName = (typeof msg.sender === 'string' && msg.sender.includes('@')) ? msg.sender.split('@')[0] : 'ユーザー';
+                                    globalNames[msg.sender] = { name: fallbackName, icon: "👤", photoURL: null, userData: null };
+                                }
                             }
+                            const senderInfo = globalNames[msg.sender];
+                            senderDisplayName = senderInfo ? senderInfo.name : 'ユーザー';
+                            senderIcon = senderInfo ? senderInfo.icon : '👤';
+                            senderPhotoURL = senderInfo ? senderInfo.photoURL : null;
+                        } else {
+                            senderDisplayName = friendName || '相手';
                         }
-                        senderDisplayName = globalNames[msg.sender].name;
-                        senderIcon = globalNames[msg.sender].icon;
-                        senderPhotoURL = globalNames[msg.sender].photoURL;
-                    } else {
-                        senderDisplayName = friendName;
+                    } else if (currentUserData) {
+                        senderDisplayName = currentUserData.name;
                     }
-                } else if (currentUserData) {
-                    senderDisplayName = currentUserData.name;
-                }
 
-                const wrapper = document.createElement('div');
-                // 検索用に "search-target" クラスを追加
-                wrapper.className = `flex flex-col relative ${isMine ? 'items-end' : 'items-start'} my-1 search-target`;
-                wrapper.id = `msg-${msgId}`;
+                    if (renderSeq !== chatRenderSeq || currentChatId !== myChatId) return;
 
-                if (isGlobal && !isMine) {
-                    const nameLabel = document.createElement('div');
-                    nameLabel.className = "flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400 mb-0.5 ml-1";
-                    const miniAvatar = senderPhotoURL
-                        ? `<img src="${senderPhotoURL}" class="w-4 h-4 rounded-full object-cover">`
-                        : `<span>${senderIcon}</span>`;
+                    const wrapper = document.createElement('div');
+                    wrapper.className = `flex flex-col relative ${isMine ? 'items-end' : 'items-start'} my-1 search-target`;
+                    wrapper.id = `msg-${msgId}`;
 
-                    // 👇 VIP判定とバッジ・二つ名の生成を追加
-                    const itemData = globalNames[msg.sender]?.userData || msg;
-                    const isVip = window.checkIsVip(itemData);
-                    const nameClass = isVip ? 'vip-name-gold' : '';
-                    const vipDecor = window.getVipDecorationsHtml(itemData);
+                    if ((isGlobal || isVipLounge) && !isMine) {
+                        const nameLabel = document.createElement('div');
+                        nameLabel.className = "flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400 mb-0.5 ml-1";
+                        if (senderPhotoURL) {
+                            const av = document.createElement('img');
+                            av.src = senderPhotoURL;
+                            av.className = "w-4 h-4 rounded-full object-cover";
+                            nameLabel.appendChild(av);
+                        } else {
+                            const iconSpan = document.createElement('span');
+                            iconSpan.textContent = senderIcon;
+                            nameLabel.appendChild(iconSpan);
+                        }
+                        const itemData = globalNames[msg.sender]?.userData || msg;
+                        const isVip = window.checkIsVip(itemData);
+                        const nameSpan = document.createElement('span');
+                        if (isVip) nameSpan.className = 'vip-name-gold';
+                        nameSpan.textContent = senderDisplayName;
+                        nameLabel.appendChild(nameSpan);
 
-                    nameLabel.innerHTML = `${miniAvatar}<span class="${nameClass}">${senderDisplayName}</span>${vipDecor}`;
-                    wrapper.appendChild(nameLabel);
-                }
-
-                const actionBar = document.createElement('div');
-                actionBar.className = `hidden items-center gap-1 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 rounded-full px-2 py-1 shadow-lg mb-1 z-10`;
-
-                // VIPは豪華なリアクションを追加
-                let reactionOptions = [...REACTION_EMOJIS];
-                if (window.checkIsVip(currentUserData) || auth.currentUser.email === ADMIN_EMAIL) {
-                    reactionOptions = [...reactionOptions, '👑', '✨', '💎', '🥂', '💸'];
-                }
-
-                reactionOptions.forEach(emoji => {
-                    const eBtn = document.createElement('button');
-                    eBtn.className = "hover:scale-125 transition text-sm px-0.5";
-                    eBtn.innerText = emoji;
-                    eBtn.onclick = (e) => { e.stopPropagation(); toggleReaction(msgId, emoji, msg.reactions || {}); };
-                    actionBar.appendChild(eBtn);
-                });
-
-                if (msg.type !== 'poll') {
-                    // 👇 追加: コピーボタン
-                    const copyBtn = document.createElement('button');
-                    copyBtn.className = "text-xs text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-slate-700 px-1.5 py-0.5 rounded-full font-bold ml-1";
-                    copyBtn.innerText = "コピー";
-                    copyBtn.onclick = (e) => { 
-                        e.stopPropagation(); 
-                        copyToClipboard(msg.text, copyBtn); 
-                    };
-                    actionBar.appendChild(copyBtn);
-
-                    const replyBtn = document.createElement('button');
-                    replyBtn.className = "text-xs text-teal-600 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-slate-700 px-1.5 py-0.5 rounded-full font-bold ml-1";
-                    replyBtn.innerText = "返信";
-                    replyBtn.onclick = (e) => { e.stopPropagation(); setReply(msgId, senderDisplayName, msg.text); closeActionBar(); };
-                    actionBar.appendChild(replyBtn);
-                }
-
-                const pinBtn = document.createElement('button');
-                pinBtn.className = "text-xs text-yellow-600 dark:text-yellow-400 hover:bg-yellow-50 dark:hover:bg-slate-700 px-1.5 py-0.5 rounded-full font-bold";
-                pinBtn.innerText = msg.isPinned ? "ピン解除" : "ピン留め";
-                pinBtn.onclick = (e) => { e.stopPropagation(); togglePinMessage(msgId, !msg.isPinned); closeActionBar(); };
-                actionBar.appendChild(pinBtn);
-
-                if (isMine || (auth.currentUser.email === ADMIN_EMAIL && isGlobal)) {
-                    if (isMine && msg.type !== 'poll') {
-                        const editBtn = document.createElement('button');
-                        editBtn.className = "text-xs text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-700 px-1.5 py-0.5 rounded-full font-bold";
-                        editBtn.innerText = "編集";
-                        editBtn.onclick = (e) => { e.stopPropagation(); editMessage(msgId, msg.text); closeActionBar(); };
-                        actionBar.appendChild(editBtn);
+                        const vipDecor = window.getVipDecorationsHtml(itemData);
+                        if (vipDecor) {
+                            const decorSpan = document.createElement('span');
+                            decorSpan.innerHTML = vipDecor;
+                            nameLabel.appendChild(decorSpan);
+                        }
+                        wrapper.appendChild(nameLabel);
                     }
-                    const delBtn = document.createElement('button');
-                    delBtn.className = "text-xs text-red-500 hover:bg-red-50 dark:hover:bg-slate-700 px-1.5 py-0.5 rounded-full font-bold";
-                    delBtn.innerText = "削除";
-                    delBtn.onclick = (e) => { e.stopPropagation(); deleteMessage(msgId); closeActionBar(); };
-                    actionBar.appendChild(delBtn);
-                } else if (!isMine) {
-                    const rBtn = document.createElement('button');
-                    rBtn.className = "text-[10px] bg-red-500 text-white px-2 py-0.5 rounded-full ml-1 hover:bg-red-600";
-                    rBtn.innerText = "通報";
-                    rBtn.onclick = (e) => { e.stopPropagation(); reportMessage(msgId, msg.text || "アンケート", msg.sender); closeActionBar(); };
-                    actionBar.appendChild(rBtn);
-                }
-                wrapper.appendChild(actionBar);
 
-                const bubble = document.createElement('div');
-                const myColor = msg.bubbleColor || 'bg-navy-500'; // カスタムカラー
+                    const actionBar = document.createElement('div');
+                    actionBar.className = "hidden items-center gap-1 bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 rounded-full px-2 py-1 shadow-lg mb-1 z-10";
 
-                // 👇 アンケートのUI構築
-                if (msg.type === 'poll') {
-                    bubble.className = `w-full max-w-[90%] md:max-w-md rounded-2xl p-4 text-sm shadow-sm select-none ${isMine ? 'bg-gray-100 dark:bg-slate-600 text-gray-800 dark:text-gray-100 rounded-br-none' : 'bg-white border dark:bg-slate-700 dark:border-slate-600 dark:text-white rounded-bl-none'}`;
-                    bubble.onclick = (e) => {
-                        e.stopPropagation();
-                        if (activeActionBar && activeActionBar !== actionBar) closeActionBar();
-                        actionBar.classList.contains('hidden') ? (actionBar.classList.remove('hidden'), actionBar.classList.add('flex'), activeActionBar = actionBar) : closeActionBar();
-                    };
-                    
-                    const qTitle = document.createElement('div');
-                    qTitle.className = "font-bold text-base mb-3 border-b dark:border-slate-500 pb-2";
-                    qTitle.textContent = "📊 " + msg.question;
-                    bubble.appendChild(qTitle);
+                    let reactionOptions = [...REACTION_EMOJIS];
+                    if (window.checkIsVip(currentUserData) || auth.currentUser.email === ADMIN_EMAIL) {
+                        reactionOptions = [...reactionOptions, '👑', '✨', '💎', '🥂', '💸'];
+                    }
 
-                    const optsDiv = document.createElement('div');
-                    optsDiv.className = "space-y-2";
-                    const totalVotes = Object.values(msg.votes || {}).flat().length;
-
-                    msg.options.forEach((opt, idx) => {
-                        const votes = msg.votes && msg.votes[idx] ? msg.votes[idx] : [];
-                        const hasVoted = votes.includes(auth.currentUser.email);
-                        const pct = totalVotes === 0 ? 0 : Math.round((votes.length / totalVotes) * 100);
-
-                        const optBtn = document.createElement('button');
-                        optBtn.className = `w-full relative overflow-hidden text-left p-3 rounded-xl border transition flex justify-between items-center ${hasVoted ? 'border-navy-500 dark:border-blue-400 bg-blue-50 dark:bg-slate-700 text-navy-800 dark:text-blue-200 shadow-inner' : 'border-gray-300 dark:border-slate-500 bg-white dark:bg-slate-700 hover:bg-gray-50 dark:hover:bg-slate-600 text-gray-800 dark:text-white'}`;
-                        optBtn.onclick = (e) => { e.stopPropagation(); window.votePoll(msgId, idx, msg.votes || {}); };
-                        
-                        const bgBar = document.createElement('div');
-                        bgBar.className = "absolute left-0 top-0 bottom-0 bg-blue-200/40 dark:bg-blue-500/30 transition-all duration-500";
-                        bgBar.style.width = `${pct}%`;
-                        
-                        const textSpan = document.createElement('span');
-                        textSpan.className = "relative z-10 font-bold";
-                        textSpan.textContent = opt;
-
-                        const countSpan = document.createElement('span');
-                        countSpan.className = "relative z-10 text-xs font-bold opacity-80";
-                        countSpan.textContent = `${votes.length}票 (${pct}%)`;
-
-                        optBtn.appendChild(bgBar);
-                        optBtn.appendChild(textSpan);
-                        optBtn.appendChild(countSpan);
-                        optsDiv.appendChild(optBtn);
+                    reactionOptions.forEach(emoji => {
+                        const eBtn = document.createElement('button');
+                        eBtn.className = "hover:scale-125 transition text-sm px-0.5";
+                        eBtn.innerText = emoji;
+                        eBtn.onclick = (e) => { e.stopPropagation(); toggleReaction(msgId, emoji, msg.reactions || {}); };
+                        actionBar.appendChild(eBtn);
                     });
-                    bubble.appendChild(optsDiv);
 
-                } else {
-                    // 👇 通常メッセージおよびVIPスタンプのUI構築
-                    if (msg.type === 'stamp') {
+                    if (msg.type !== 'poll') {
+                        if (msgText) {
+                            const copyBtn = document.createElement('button');
+                            copyBtn.className = "text-xs text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-slate-700 px-1.5 py-0.5 rounded-full font-bold ml-1";
+                            copyBtn.innerText = "コピー";
+                            copyBtn.onclick = (e) => {
+                                e.stopPropagation();
+                                copyToClipboard(msgText, copyBtn);
+                            };
+                            actionBar.appendChild(copyBtn);
+                        }
+
+                        const replyBtn = document.createElement('button');
+                        replyBtn.className = "text-xs text-teal-600 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-slate-700 px-1.5 py-0.5 rounded-full font-bold ml-1";
+                        replyBtn.innerText = "返信";
+                        replyBtn.onclick = (e) => { e.stopPropagation(); setReply(msgId, senderDisplayName, fallbackLabel); closeActionBar(); };
+                        actionBar.appendChild(replyBtn);
+                    }
+
+                    const pinBtn = document.createElement('button');
+                    pinBtn.className = "text-xs text-yellow-600 dark:text-yellow-400 hover:bg-yellow-50 dark:hover:bg-slate-700 px-1.5 py-0.5 rounded-full font-bold";
+                    pinBtn.innerText = msg.isPinned ? "ピン解除" : "ピン留め";
+                    pinBtn.onclick = (e) => { e.stopPropagation(); togglePinMessage(msgId, !msg.isPinned); closeActionBar(); };
+                    actionBar.appendChild(pinBtn);
+
+                    if (isMine || (auth.currentUser.email === ADMIN_EMAIL && isGlobal)) {
+                        if (isMine && msg.type !== 'poll' && msg.type !== 'stamp') {
+                            const editBtn = document.createElement('button');
+                            editBtn.className = "text-xs text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-700 px-1.5 py-0.5 rounded-full font-bold";
+                            editBtn.innerText = "編集";
+                            editBtn.onclick = (e) => { e.stopPropagation(); editMessage(msgId, msgText); closeActionBar(); };
+                            actionBar.appendChild(editBtn);
+                        }
+                        const delBtn = document.createElement('button');
+                        delBtn.className = "text-xs text-red-500 hover:bg-red-50 dark:hover:bg-slate-700 px-1.5 py-0.5 rounded-full font-bold";
+                        delBtn.innerText = "削除";
+                        delBtn.onclick = (e) => { e.stopPropagation(); deleteMessage(msgId); closeActionBar(); };
+                        actionBar.appendChild(delBtn);
+                    } else if (!isMine) {
+                        const rBtn = document.createElement('button');
+                        rBtn.className = "text-[10px] bg-red-500 text-white px-2 py-0.5 rounded-full ml-1 hover:bg-red-600";
+                        rBtn.innerText = "通報";
+                        rBtn.onclick = (e) => { e.stopPropagation(); reportMessage(msgId, fallbackLabel || "メッセージ", msg.sender); closeActionBar(); };
+                        actionBar.appendChild(rBtn);
+                    }
+                    wrapper.appendChild(actionBar);
+
+                    const bubble = document.createElement('div');
+                    const myColor = msg.bubbleColor || 'bg-navy-500';
+
+                    if (msg.type === 'poll') {
+                        bubble.className = `w-full max-w-[90%] md:max-w-md rounded-2xl p-4 text-sm shadow-sm select-none ${isMine ? 'bg-gray-100 dark:bg-slate-600 text-gray-800 dark:text-gray-100 rounded-br-none' : 'bg-white border dark:bg-slate-700 dark:border-slate-600 dark:text-white rounded-bl-none'}`;
+                        bubble.onclick = (e) => {
+                            e.stopPropagation();
+                            if (activeActionBar && activeActionBar !== actionBar) closeActionBar();
+                            actionBar.classList.contains('hidden') ? (actionBar.classList.remove('hidden'), actionBar.classList.add('flex'), activeActionBar = actionBar) : closeActionBar();
+                        };
+
+                        const qTitle = document.createElement('div');
+                        qTitle.className = "font-bold text-base mb-3 border-b dark:border-slate-500 pb-2";
+                        qTitle.textContent = "📊 " + (msg.question || '');
+                        bubble.appendChild(qTitle);
+
+                        const optsDiv = document.createElement('div');
+                        optsDiv.className = "space-y-2";
+                        const pollOptions = Array.isArray(msg.options) ? msg.options : [];
+                        const totalVotes = Object.values(msg.votes || {}).flat().length;
+
+                        pollOptions.forEach((opt, idx) => {
+                            const votes = msg.votes && Array.isArray(msg.votes[idx]) ? msg.votes[idx] : [];
+                            const hasVoted = votes.includes(auth.currentUser.email);
+                            const pct = totalVotes === 0 ? 0 : Math.round((votes.length / totalVotes) * 100);
+
+                            const optBtn = document.createElement('button');
+                            optBtn.className = `w-full relative overflow-hidden text-left p-3 rounded-xl border transition flex justify-between items-center ${hasVoted ? 'border-navy-500 dark:border-blue-400 bg-blue-50 dark:bg-slate-700 text-navy-800 dark:text-blue-200 shadow-inner' : 'border-gray-300 dark:border-slate-500 bg-white dark:bg-slate-700 hover:bg-gray-50 dark:hover:bg-slate-600 text-gray-800 dark:text-white'}`;
+                            optBtn.onclick = (e) => { e.stopPropagation(); window.votePoll(msgId, idx, msg.votes || {}); };
+
+                            const bgBar = document.createElement('div');
+                            bgBar.className = "absolute left-0 top-0 bottom-0 bg-blue-200/40 dark:bg-blue-500/30 transition-all duration-500";
+                            bgBar.style.width = `${pct}%`;
+
+                            const textSpan = document.createElement('span');
+                            textSpan.className = "relative z-10 font-bold";
+                            textSpan.textContent = opt;
+
+                            const countSpan = document.createElement('span');
+                            countSpan.className = "relative z-10 text-xs font-bold opacity-80";
+                            countSpan.textContent = `${votes.length}票 (${pct}%)`;
+
+                            optBtn.appendChild(bgBar);
+                            optBtn.appendChild(textSpan);
+                            optBtn.appendChild(countSpan);
+                            optsDiv.appendChild(optBtn);
+                        });
+                        bubble.appendChild(optsDiv);
+                    } else if (msg.type === 'stamp') {
+                        // VIPスタンプ（ここで分岐を終了させ、二重表示とmsg.textエラーを防止）
                         bubble.className = "max-w-[160px] cursor-pointer hover:opacity-80 transition select-none bg-transparent";
-                        bubble.innerHTML = `<img src="${msg.imageUrl}" class="w-full h-auto drop-shadow-xl rounded-lg">`;
+                        if (msg.imageUrl) {
+                            const stampImg = document.createElement('img');
+                            stampImg.src = msg.imageUrl;
+                            stampImg.alt = "スタンプ";
+                            stampImg.className = "w-full h-auto drop-shadow-xl rounded-lg";
+                            stampImg.onerror = () => {
+                                stampImg.replaceWith(Object.assign(document.createElement('span'), { textContent: '💎 (スタンプを表示できません)', className: 'text-xs text-gray-400' }));
+                            };
+                            bubble.appendChild(stampImg);
+                        } else {
+                            bubble.textContent = "💎 (スタンプ画像なし)";
+                        }
+                        bubble.onclick = (e) => {
+                            e.stopPropagation();
+                            if (activeActionBar && activeActionBar !== actionBar) closeActionBar();
+                            actionBar.classList.contains('hidden') ? (actionBar.classList.remove('hidden'), actionBar.classList.add('flex'), activeActionBar = actionBar) : closeActionBar();
+                        };
                     } else {
+                        // 通常メッセージ（テキスト・添付画像）
                         const baseStyle = isMine ? `${myColor} text-white rounded-br-none` : 'bg-white dark:bg-slate-700 dark:text-white border dark:border-slate-600 rounded-bl-none';
                         const goldenStyle = msg.isGolden ? 'msg-golden' : baseStyle;
                         bubble.className = `max-w-[75%] md:max-w-md rounded-2xl p-3 text-sm shadow-sm break-words whitespace-pre-wrap cursor-pointer select-none ${goldenStyle}`;
-                    }
-                    // 👇 追加: 画像のレンダリング
-                    if (msg.imageUrl) {
-                        const imgWrap = document.createElement('div');
-                        imgWrap.className = msg.text ? "mb-2" : "";
-                        imgWrap.innerHTML = `<img src="${msg.imageUrl}" loading="lazy" class="max-w-full h-auto max-h-64 object-cover rounded-xl border border-black/10 dark:border-white/10 cursor-zoom-in" onclick="event.stopPropagation(); openImageViewer('${msg.imageUrl}')">`;
-                        bubble.appendChild(imgWrap);
-                    }
-                    bubble.onclick = (e) => {
-                        e.stopPropagation();
-                        if (activeActionBar && activeActionBar !== actionBar) closeActionBar();
-                        actionBar.classList.contains('hidden') ? (actionBar.classList.remove('hidden'), actionBar.classList.add('flex'), activeActionBar = actionBar) : closeActionBar();
-                    };
 
-                    if (msg.replyTo) {
-                        const quote = document.createElement('div');
-                        quote.className = `text-xs p-2 mb-1.5 rounded-xl border-l-4 ${isMine ? 'bg-black/20 border-white/50 text-white' : 'bg-gray-100 dark:bg-slate-600 border-navy-500 text-gray-600 dark:text-gray-200'}`;
-                        const qName = document.createElement('div');
-                        qName.className = "font-bold text-[10px] mb-0.5";
-                        qName.textContent = `↩ ${msg.replyTo.senderName}`;
-                        const qText = document.createElement('div');
-                        qText.className = "truncate opacity-90";
-                        qText.textContent = msg.replyTo.text;
-                        quote.appendChild(qName);
-                        quote.appendChild(qText);
-                        bubble.appendChild(quote);
+                        if (msg.imageUrl) {
+                            const imgWrap = document.createElement('div');
+                            imgWrap.className = msgText ? "mb-2" : "";
+                            const imgEl = document.createElement('img');
+                            imgEl.src = msg.imageUrl;
+                            imgEl.alt = "送信された画像";
+                            imgEl.className = "max-w-full h-auto max-h-64 object-cover rounded-xl border border-black/10 dark:border-white/10 cursor-zoom-in";
+                            imgEl.onclick = (e) => {
+                                e.stopPropagation();
+                                openImageViewer(msg.imageUrl);
+                            };
+                            imgEl.onerror = () => {
+                                imgEl.replaceWith(Object.assign(document.createElement('div'), { textContent: '⚠️ 画像を読み込めませんでした', className: 'text-xs opacity-80 py-1' }));
+                            };
+                            imgWrap.appendChild(imgEl);
+                            bubble.appendChild(imgWrap);
+                        }
+
+                        bubble.onclick = (e) => {
+                            e.stopPropagation();
+                            if (activeActionBar && activeActionBar !== actionBar) closeActionBar();
+                            actionBar.classList.contains('hidden') ? (actionBar.classList.remove('hidden'), actionBar.classList.add('flex'), activeActionBar = actionBar) : closeActionBar();
+                        };
+
+                        if (msg.replyTo) {
+                            const quote = document.createElement('div');
+                            quote.className = `text-xs p-2 mb-1.5 rounded-xl border-l-4 ${isMine ? 'bg-black/20 border-white/50 text-white' : 'bg-gray-100 dark:bg-slate-600 border-navy-500 text-gray-600 dark:text-gray-200'}`;
+                            const qName = document.createElement('div');
+                            qName.className = "font-bold text-[10px] mb-0.5";
+                            qName.textContent = `↩ ${msg.replyTo.senderName || ''}`;
+                            const qText = document.createElement('div');
+                            qText.className = "truncate opacity-90";
+                            qText.textContent = msg.replyTo.text || '';
+                            quote.appendChild(qName);
+                            quote.appendChild(qText);
+                            bubble.appendChild(quote);
+                        }
+
+                        if (msgText) {
+                            const textBody = document.createElement('div');
+                            const urlRegex = /(https?:\/\/[^\s]+)/g;
+                            const safeText = msgText.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+                            const linkColor = isMine ? 'text-white underline hover:opacity-80' : 'text-blue-500 hover:text-blue-600 dark:text-blue-400 underline';
+                            textBody.innerHTML = safeText.replace(urlRegex, `<a href="$1" target="_blank" class="${linkColor} break-all" onclick="event.stopPropagation()">$1</a>`);
+                            bubble.appendChild(textBody);
+
+                            const urls = msgText.match(urlRegex);
+                            if (urls && urls.length > 0) {
+                                const previewContainer = document.createElement('div');
+                                previewContainer.className = "mt-2 space-y-2";
+                                urls.forEach(url => {
+                                    const card = document.createElement('a');
+                                    card.href = url;
+                                    card.target = "_blank";
+                                    card.onclick = (e) => e.stopPropagation();
+                                    card.className = `block border rounded-xl overflow-hidden flex shadow-sm hover:shadow transition no-underline text-left text-xs ${isMine ? 'bg-black/10 border-white/30 text-white' : 'bg-gray-50 dark:bg-slate-800 border-gray-200 dark:border-slate-600 text-gray-800 dark:text-gray-200'}`;
+                                    card.innerHTML = `<div class="p-3 flex-1 overflow-hidden"><div class="font-bold truncate text-sm mb-1"></div><div class="text-xs opacity-80 truncate">プレビュー読込中...</div></div>`;
+                                    card.querySelector('.font-bold').textContent = url;
+                                    previewContainer.appendChild(card);
+                                    fetch(`https://api.microlink.io/?url=${encodeURIComponent(url)}`).then(res => res.json()).then(data => {
+                                        if (data.status === 'success') {
+                                            const img = data.data.image?.url || '';
+                                            const title = data.data.title || url;
+                                            const desc = data.data.description || '';
+                                            card.innerHTML = '';
+                                            if (img) {
+                                                const thumbWrap = document.createElement('div');
+                                                thumbWrap.className = "w-16 h-16 bg-gray-200 dark:bg-slate-700 flex-shrink-0";
+                                                const thumb = document.createElement('img');
+                                                thumb.src = img;
+                                                thumb.className = "w-full h-full object-cover";
+                                                thumbWrap.appendChild(thumb);
+                                                card.appendChild(thumbWrap);
+                                            }
+                                            const info = document.createElement('div');
+                                            info.className = "p-2 flex-1 overflow-hidden flex flex-col justify-center";
+                                            const tDiv = document.createElement('div');
+                                            tDiv.className = "font-bold truncate leading-tight";
+                                            tDiv.textContent = title;
+                                            const dDiv = document.createElement('div');
+                                            dDiv.className = "text-[10px] opacity-80 line-clamp-2 mt-1";
+                                            dDiv.textContent = desc;
+                                            info.appendChild(tDiv);
+                                            info.appendChild(dDiv);
+                                            card.appendChild(info);
+                                        }
+                                    }).catch(() => {});
+                                });
+                                bubble.appendChild(previewContainer);
+                            }
+                        }
                     }
 
-                    const textBody = document.createElement('div');
-                    const urlRegex = /(https?:\/\/[^\s]+)/g;
-                    const safeText = msg.text.replace(/</g, "&lt;").replace(/>/g, "&gt;");
-                    const linkColor = isMine ? 'text-white underline hover:opacity-80' : 'text-blue-500 hover:text-blue-600 dark:text-blue-400 underline';
-                    textBody.innerHTML = safeText.replace(urlRegex, `<a href="$1" target="_blank" class="${linkColor} break-all" onclick="event.stopPropagation()">$1</a>`);
-                    bubble.appendChild(textBody);
+                    if (msg.imageUrl && msg.type !== 'stamp') {
+                        const bubbleRow = document.createElement('div');
+                        bubbleRow.className = `flex items-end gap-1.5 w-full ${isMine ? 'justify-end' : 'justify-start'}`;
+                        bubbleRow.appendChild(bubble);
 
-                    const urls = msg.text.match(urlRegex);
-                    if (urls && urls.length > 0) {
-                        const previewContainer = document.createElement('div');
-                        previewContainer.className = "mt-2 space-y-2";
-                        urls.forEach(url => {
-                            const card = document.createElement('a');
-                            card.href = url;
-                            card.target = "_blank";
-                            card.onclick = (e) => e.stopPropagation();
-                            card.className = `block border rounded-xl overflow-hidden flex shadow-sm hover:shadow transition no-underline text-left text-xs ${isMine ? 'bg-black/10 border-white/30 text-white' : 'bg-gray-50 dark:bg-slate-800 border-gray-200 dark:border-slate-600 text-gray-800 dark:text-gray-200'}`;
-                            card.innerHTML = `<div class="p-3 flex-1 overflow-hidden"><div class="font-bold truncate text-sm mb-1">${url}</div><div class="text-xs opacity-80 truncate">プレビュー読込中...</div></div>`;
-                            previewContainer.appendChild(card);
-                            fetch(`https://api.microlink.io/?url=${encodeURIComponent(url)}`).then(res => res.json()).then(data => {
-                                if(data.status === 'success') {
-                                    const img = data.data.image?.url || '';
-                                    const title = data.data.title || url;
-                                    const desc = data.data.description || '';
-                                    card.innerHTML = `
-                                        ${img ? `<div class="w-16 h-16 bg-gray-200 dark:bg-slate-700 flex-shrink-0"><img src="${img}" class="w-full h-full object-cover"></div>` : ''}
-                                        <div class="p-2 flex-1 overflow-hidden flex flex-col justify-center">
-                                            <div class="font-bold truncate leading-tight">${title}</div>
-                                            <div class="text-[10px] opacity-80 line-clamp-2 mt-1">${desc}</div>
-                                        </div>
-                                    `;
-                                }
-                            }).catch(() => {});
+                        const dlBtn = document.createElement('button');
+                        dlBtn.type = "button";
+                        dlBtn.title = "画像を保存";
+                        dlBtn.className = "p-1.5 rounded-full bg-gray-200/80 hover:bg-gray-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-gray-600 dark:text-gray-300 shadow-2xs transition flex-shrink-0";
+                        dlBtn.innerHTML = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>`;
+                        dlBtn.onclick = (e) => {
+                            e.stopPropagation();
+                            downloadImage(msg.imageUrl);
+                        };
+                        bubbleRow.appendChild(dlBtn);
+
+                        wrapper.appendChild(bubbleRow);
+                    } else {
+                        wrapper.appendChild(bubble);
+                    }
+
+                    const reactions = msg.reactions || {};
+                    const reactionKeys = Object.keys(reactions).filter(k => Array.isArray(reactions[k]) && reactions[k].length > 0);
+                    if (reactionKeys.length > 0) {
+                        const rContainer = document.createElement('div');
+                        rContainer.className = "flex flex-wrap gap-1 mt-1";
+                        reactionKeys.forEach(emoji => {
+                            const users = reactions[emoji];
+                            const hasReacted = users.includes(auth.currentUser.email);
+                            const badge = document.createElement('button');
+                            badge.className = `text-xs px-2 py-0.5 rounded-full border flex items-center gap-1 transition ${hasReacted ? 'bg-blue-100 border-blue-400 text-navy-800 dark:bg-navy-900 dark:border-blue-500 dark:text-blue-200 font-bold' : 'bg-white border-gray-200 text-gray-600 dark:bg-slate-800 dark:border-slate-600 dark:text-gray-300'}`;
+                            badge.textContent = `${emoji} ${users.length}`;
+                            badge.onclick = (e) => { e.stopPropagation(); toggleReaction(msgId, emoji, reactions); };
+                            rContainer.appendChild(badge);
                         });
-                        bubble.appendChild(previewContainer);
+                        wrapper.appendChild(rContainer);
                     }
-                }
-                
-                if (msg.imageUrl) {
-                    const bubbleRow = document.createElement('div');
-                    bubbleRow.className = `flex items-end gap-1.5 w-full ${isMine ? 'justify-end' : 'justify-start'}`;
-                    bubbleRow.appendChild(bubble);
 
-                    const dlBtn = document.createElement('button');
-                    dlBtn.type = "button";
-                    dlBtn.title = "画像を保存";
-                    dlBtn.className = "p-1.5 rounded-full bg-gray-200/80 hover:bg-gray-300 dark:bg-slate-700 dark:hover:bg-slate-600 text-gray-600 dark:text-gray-300 shadow-2xs transition flex-shrink-0";
-                    dlBtn.innerHTML = `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>`;
-                    dlBtn.onclick = (e) => {
-                        e.stopPropagation();
-                        downloadImage(msg.imageUrl);
-                    };
-                    bubbleRow.appendChild(dlBtn);
-
-                    wrapper.appendChild(bubbleRow);
-                } else {
-                    wrapper.appendChild(bubble);
+                    const meta = document.createElement('div');
+                    meta.className = "text-[10px] text-gray-400 mt-0.5 flex items-center gap-1.5 px-1";
+                    if (isMine && msg.isRead && !isGlobal && !isVipLounge) {
+                        const readSpan = document.createElement('span');
+                        readSpan.className = "text-navy-600 dark:text-blue-400 font-bold";
+                        readSpan.textContent = "既読";
+                        meta.appendChild(readSpan);
+                    }
+                    if (msg.isEdited) {
+                        const editSpan = document.createElement('span');
+                        editSpan.textContent = "(編集済み)";
+                        meta.appendChild(editSpan);
+                    }
+                    if (msgTimeObj) {
+                        const timeSpan = document.createElement('span');
+                        timeSpan.textContent = msgTimeObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                        meta.appendChild(timeSpan);
+                    }
+                    wrapper.appendChild(meta);
+                    frag.appendChild(wrapper);
+                } catch (err) {
+                    const errDiv = document.createElement('div');
+                    errDiv.className = "text-center text-[10px] text-red-500 bg-red-50 dark:bg-red-900/30 rounded-lg px-2 py-1 my-1";
+                    errDiv.textContent = `1件のメッセージを表示できませんでした: ${err.message}`;
+                    frag.appendChild(errDiv);
                 }
-
-                const reactions = msg.reactions || {};
-                const reactionKeys = Object.keys(reactions).filter(k => Array.isArray(reactions[k]) && reactions[k].length > 0);
-                if (reactionKeys.length > 0) {
-                    const rContainer = document.createElement('div');
-                    rContainer.className = "flex flex-wrap gap-1 mt-1";
-                    reactionKeys.forEach(emoji => {
-                        const users = reactions[emoji];
-                        const hasReacted = users.includes(auth.currentUser.email);
-                        const badge = document.createElement('button');
-                        badge.className = `text-xs px-2 py-0.5 rounded-full border flex items-center gap-1 transition ${hasReacted ? 'bg-blue-100 border-blue-400 text-navy-800 dark:bg-navy-900 dark:border-blue-500 dark:text-blue-200 font-bold' : 'bg-white border-gray-200 text-gray-600 dark:bg-slate-800 dark:border-slate-600 dark:text-gray-300'}`;
-                        badge.textContent = `${emoji} ${users.length}`;
-                        badge.onclick = (e) => { e.stopPropagation(); toggleReaction(msgId, emoji, reactions); };
-                        rContainer.appendChild(badge);
-                    });
-                    wrapper.appendChild(rContainer);
-                }
-                
-                const meta = document.createElement('div');
-                meta.className = "text-[10px] text-gray-400 mt-0.5 flex items-center gap-1.5 px-1";
-                if (isMine && msg.isRead && !isGlobal) {
-                    const readSpan = document.createElement('span');
-                    readSpan.className = "text-navy-600 dark:text-blue-400 font-bold";
-                    readSpan.textContent = "既読";
-                    meta.appendChild(readSpan);
-                }
-                if (msg.isEdited) {
-                    const editSpan = document.createElement('span');
-                    editSpan.textContent = "(編集済み)";
-                    meta.appendChild(editSpan);
-                }
-                if (msg.timestamp) {
-                    const timeSpan = document.createElement('span');
-                    timeSpan.textContent = new Date(msg.timestamp.toDate()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                    meta.appendChild(timeSpan);
-                }
-                wrapper.appendChild(meta);
-                box.appendChild(wrapper);
             }
-            
+
+            if (renderSeq !== chatRenderSeq || currentChatId !== myChatId) return;
+            activeActionBar = null;
+            boxEl.replaceChildren(frag);
             updatePinnedMessageBar(pinnedMsgData);
-            box.scrollTop = box.scrollHeight;
+            boxEl.scrollTop = boxEl.scrollHeight;
+        }, (error) => {
+            // コンソールが開けない端末でも原因が分かるように画面内に表示
+            const boxEl = document.getElementById('chat-messages');
+            if (boxEl) {
+                const p = document.createElement('p');
+                p.className = "text-center text-xs text-red-500 bg-red-50 dark:bg-red-900/30 p-3 rounded-xl font-bold";
+                p.textContent = `チャットの読み込みに失敗しました: ${error.message}`;
+                boxEl.replaceChildren(p);
+            }
         });
     }
+    
     // チャット画面の背景をクリックしたらアクションバーを閉じる
     document.getElementById('chat-messages').addEventListener('click', closeActionBar);
 
@@ -2630,10 +2745,14 @@
                                 const isSenderU1 = m.sender === chat.u1;
                                 
                                 p.className = `flex flex-col ${isSenderU1 ? 'items-start' : 'items-end'}`;
+                                const safeAdminText = (typeof m.text === 'string' && m.text)
+                                    ? m.text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+                                    : (m.type === 'stamp' ? '💎 [スタンプ]' : (m.type === 'poll' ? `📊 [アンケート] ${m.question || ''}`.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") : (m.imageUrl ? '📷 [画像]' : '')));
+                                const adminImgHtml = m.imageUrl ? `<div class="mt-1"><img src="${m.imageUrl}" class="max-h-32 rounded-lg"></div>` : '';
                                 p.innerHTML = `
                                     <span class="text-[10px] text-gray-500 dark:text-gray-400 mb-0.5">${senderName} • ${time}</span>
                                     <div class="px-3 py-2 rounded-xl max-w-[85%] break-words ${isSenderU1 ? 'bg-gray-200 dark:bg-slate-600 text-black dark:text-white' : 'bg-blue-100 dark:bg-blue-900 text-blue-900 dark:text-blue-100'}">
-                                        ${m.text.replace(/</g, "&lt;").replace(/>/g, "&gt;")}
+                                        ${safeAdminText}${adminImgHtml}
                                     </div>
                                 `;
                                 content.appendChild(p);
@@ -4433,7 +4552,7 @@
 
         window.updateCurrencyUI();
         const isVip = window.checkIsVip(currentUserData);
-        const coins = Math.max(0, Math.floor(Number(currentUserData.coins || 0)));
+        const coins = Math.max(0, Math.floor(Number(currentUserData.studyCoins || 0)));
         const tickets = Math.max(0, Math.floor(Number(currentUserData.stampTickets || 0)));
         const ownedThemes = Array.isArray(currentUserData.ownedChessThemes) ? currentUserData.ownedChessThemes : [];
         const currentTheme = currentUserData.vipChessTheme || 'default';
